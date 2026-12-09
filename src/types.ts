@@ -31,6 +31,13 @@ export type PrChecksSummary = {
   total: number
 }
 
+export type PrCommit = {
+  oid: string
+  messageHeadline: string
+  committedDate?: string
+  author?: PrPerson
+}
+
 export type PrInfo = {
   number: number
   title: string
@@ -51,6 +58,7 @@ export type PrInfo = {
   createdAt?: string
   updatedAt?: string
   commitCount: number
+  commits: PrCommit[]
   commentCount: number
   assignees: PrPerson[]
 }

@@ -506,6 +506,171 @@
         color: var(--muted);
       }
 
+      /* Commits timeline */
+      .commit-timeline {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .commit-item {
+        display: flex;
+        gap: 10px;
+        position: relative;
+        padding: 6px 6px 8px 4px;
+        margin: 0 -6px;
+        border-radius: 8px;
+        transition: background 0.15s ease;
+      }
+
+      .commit-item:hover {
+        background: var(--card-hover);
+      }
+
+      .commit-item:last-child {
+        padding-bottom: 4px;
+      }
+
+      .commit-rail {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        flex-shrink: 0;
+        width: 14px;
+        padding-top: 4px;
+      }
+
+      .commit-dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: var(--muted);
+        opacity: 0.65;
+        flex-shrink: 0;
+        z-index: 1;
+      }
+
+      .commit-item.is-latest .commit-dot {
+        background: var(--accent);
+        opacity: 1;
+        box-shadow: 0 0 0 3px rgba(91, 140, 255, 0.2);
+      }
+
+      .commit-line {
+        width: 1.5px;
+        flex: 1;
+        min-height: 14px;
+        margin-top: 4px;
+        margin-bottom: -14px;
+        background: var(--border);
+      }
+
+      .commit-item:last-child .commit-line {
+        display: none;
+      }
+
+      .commit-body {
+        flex: 1;
+        min-width: 0;
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .commit-headline {
+        font-size: 12px;
+        font-weight: 500;
+        line-height: 1.35;
+        color: var(--fg);
+        word-break: break-word;
+        display: -webkit-box;
+        -webkit-line-clamp: 2;
+        -webkit-box-orient: vertical;
+        overflow: hidden;
+      }
+
+      .commit-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 11px;
+        color: var(--muted);
+      }
+
+      .commit-meta-info {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .commit-author {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        min-width: 0;
+        max-width: 150px;
+      }
+
+      .commit-author-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .commit-date {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .commit-sha {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 1px 6px;
+        border-radius: 5px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--muted);
+        font-family: var(--mono);
+        font-size: 10.5px;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .commit-sha:hover {
+        color: var(--fg);
+        border-color: var(--accent);
+        background: rgba(91, 140, 255, 0.1);
+      }
+
+      .commits-toggle-btn {
+        width: 100%;
+        height: 28px;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--muted);
+        font-family: inherit;
+        font-size: 11.5px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .commits-toggle-btn:hover {
+        background: var(--card-hover);
+        color: var(--fg);
+      }
+
       /* Empty / Error / Loading states */
       .state-box {
         background: var(--card);
@@ -1078,6 +1243,148 @@
         return card
       }
 
+      function formatRelativeEs(iso) {
+        if (!iso) return ''
+        const ms = Date.parse(iso)
+        if (Number.isNaN(ms)) return ''
+        const sec = Math.max(0, Math.floor((Date.now() - ms) / 1000))
+        if (sec < 60) return 'Hace menos de un minuto'
+        const min = Math.floor(sec / 60)
+        if (min === 1) return 'Hace 1 minuto'
+        if (min < 60) return `Hace ${min} minutos`
+        const hr = Math.floor(min / 60)
+        if (hr === 1) return 'Hace una hora'
+        if (hr < 24) return `Hace ${hr} horas`
+        const day = Math.floor(hr / 24)
+        if (day === 1) return 'Hace 1 día'
+        if (day < 30) return `Hace ${day} días`
+        const mon = Math.floor(day / 30)
+        if (mon === 1) return 'Hace 1 mes'
+        if (mon < 12) return `Hace ${mon} meses`
+        const yr = Math.floor(day / 365)
+        return yr === 1 ? 'Hace 1 año' : `Hace ${yr} años`
+      }
+
+      function formatCommitDateTime(iso) {
+        if (!iso) return ''
+        const date = new Date(iso)
+        if (Number.isNaN(date.getTime())) return ''
+        const sameYear = date.getFullYear() === new Date().getFullYear()
+        return new Intl.DateTimeFormat(undefined, {
+          day: 'numeric',
+          month: 'short',
+          ...(sameYear ? {} : { year: 'numeric' }),
+          hour: '2-digit',
+          minute: '2-digit'
+        }).format(date)
+      }
+
+      function renderCommitsCard(pr) {
+        const commits = Array.isArray(pr.commits) ? pr.commits : []
+        const total = Math.max(pr.commitCount || 0, commits.length)
+        const card = el('div', 'card')
+        const header = el('div', 'section-label')
+        header.appendChild(el('span', '', 'Commits'))
+        if (total > 0) {
+          header.appendChild(el('span', '', String(total)))
+        }
+        card.appendChild(header)
+
+        if (!commits.length) {
+          card.appendChild(el('div', 'empty-text', 'No commits'))
+          return card
+        }
+
+        const INITIAL_LIMIT = 5
+        let expanded = false
+        const list = el('div', 'commit-timeline')
+
+        function renderList() {
+          list.replaceChildren()
+          const visible = expanded ? commits : commits.slice(0, INITIAL_LIMIT)
+          visible.forEach((commit, idx) => {
+            const item = el('div', idx === 0 ? 'commit-item is-latest' : 'commit-item')
+
+            const rail = el('div', 'commit-rail')
+            rail.appendChild(el('span', 'commit-dot'))
+            rail.appendChild(el('span', 'commit-line'))
+            item.appendChild(rail)
+
+            const body = el('div', 'commit-body')
+            const headline = el('div', 'commit-headline', commit.messageHeadline || commit.oid.slice(0, 7))
+            headline.title = commit.messageHeadline || commit.oid
+            body.appendChild(headline)
+
+            const meta = el('div', 'commit-meta')
+            const info = el('div', 'commit-meta-info')
+
+            const commitAuthor = formatPerson(commit.author)
+            if (commitAuthor) {
+              const authorEl = el('span', 'commit-author')
+              authorEl.appendChild(ICONS.user(11))
+              const authorNameEl = el('span', 'commit-author-name', commitAuthor)
+              authorEl.appendChild(authorNameEl)
+              const login = (commit.author?.login || '').replace(/^app\//, '').trim()
+              authorEl.title = commit.author?.name?.trim() && login
+                ? `${commit.author.name.trim()} (@${login})`
+                : commitAuthor
+              info.appendChild(authorEl)
+            }
+
+            const dateStr = formatCommitDateTime(commit.committedDate)
+            const relStr = formatRelativeEs(commit.committedDate)
+            if (dateStr) {
+              const dateEl = el('span', 'commit-date')
+              dateEl.appendChild(ICONS.clock(11))
+              dateEl.appendChild(el('span', '', relStr ? `${relStr} · ${dateStr}` : dateStr))
+              dateEl.title = new Date(commit.committedDate).toLocaleString()
+              info.appendChild(dateEl)
+            } else if (!commitAuthor) {
+              info.appendChild(el('span', 'commit-date', '—'))
+            }
+            meta.appendChild(info)
+
+            if (commit.oid) {
+              const shortSha = commit.oid.slice(0, 7)
+              const shaBtn = el('button', 'commit-sha', shortSha)
+              shaBtn.type = 'button'
+              shaBtn.title = `Open commit ${shortSha}`
+              const commitUrl = pr.url ? `${pr.url.replace(/\/$/, '')}/commits/${commit.oid}` : ''
+              if (commitUrl) {
+                shaBtn.addEventListener('click', () => { void openUrl(commitUrl) })
+              }
+              meta.appendChild(shaBtn)
+            }
+
+            body.appendChild(meta)
+            item.appendChild(body)
+            list.appendChild(item)
+          })
+        }
+
+        renderList()
+        card.appendChild(list)
+
+        if (commits.length > INITIAL_LIMIT) {
+          const toggleBtn = el('button', 'commits-toggle-btn')
+          toggleBtn.type = 'button'
+          const updateToggleLabel = () => {
+            toggleBtn.textContent = expanded
+              ? 'Show fewer commits'
+              : `Show all ${commits.length} commits`
+          }
+          updateToggleLabel()
+          toggleBtn.addEventListener('click', () => {
+            expanded = !expanded
+            renderList()
+            updateToggleLabel()
+          })
+          card.appendChild(toggleBtn)
+        }
+
+        return card
+      }
+
       function renderLabelsCard(labels) {
         const card = el('div', 'card')
         const header = el('div', 'section-label')
@@ -1159,6 +1466,7 @@
           const statusCard = renderStatusCard(state.pr)
           if (statusCard) contentEl.appendChild(statusCard)
           contentEl.appendChild(renderReviewsCard(state.pr))
+          contentEl.appendChild(renderCommitsCard(state.pr))
           return
         }
         if (state.status === 'empty') {

@@ -21,6 +21,7 @@ const pr = {
   reviewers: [],
   checks: { passed: 0, failed: 0, pending: 0, total: 0 },
   commitCount: 0,
+  commits: [],
   commentCount: 0,
   assignees: []
 }

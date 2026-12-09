@@ -27,7 +27,20 @@ const rawPr = {
   ],
   createdAt: '2026-12-01T10:00:00Z',
   updatedAt: '2026-12-09T12:00:00Z',
-  commits: [{ oid: '1' }, { oid: '2' }],
+  commits: [
+    {
+      oid: '1111111aaaa',
+      messageHeadline: 'feat: initial commit',
+      committedDate: '2026-12-01T10:00:00Z',
+      authors: [{ login: 'alice', name: 'Alice' }]
+    },
+    {
+      oid: '2222222bbbb',
+      messageHeadline: 'fix: handle edge case',
+      committedDate: '2026-12-02T15:30:00Z',
+      authors: [{ login: 'alice', name: 'Alice' }]
+    }
+  ],
   comments: [{ id: 'c1' }],
   assignees: [{ login: 'alice', name: 'Alice' }]
 }
@@ -55,6 +68,20 @@ const pr = {
   createdAt: '2026-12-01T10:00:00Z',
   updatedAt: '2026-12-09T12:00:00Z',
   commitCount: 2,
+  commits: [
+    {
+      oid: '2222222bbbb',
+      messageHeadline: 'fix: handle edge case',
+      committedDate: '2026-12-02T15:30:00Z',
+      author: { login: 'alice', name: 'Alice' }
+    },
+    {
+      oid: '1111111aaaa',
+      messageHeadline: 'feat: initial commit',
+      committedDate: '2026-12-01T10:00:00Z',
+      author: { login: 'alice', name: 'Alice' }
+    }
+  ],
   commentCount: 1,
   assignees: [{ login: 'alice', name: 'Alice' }]
 }

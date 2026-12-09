@@ -1,6 +1,6 @@
 import { parseGitUrl, repoArgument } from './git-url'
 import { SshResolver } from './ssh-resolver'
-import type { PrChecksSummary, PrInfo, PrLabel, PrPerson, PrReviewer, Result, Run, Worktree } from './types'
+import type { PrChecksSummary, PrCommit, PrInfo, PrLabel, PrPerson, PrReviewer, Result, Run, Worktree } from './types'
 
 export const prFields = [
   'number', 'title', 'state', 'url', 'author', 'isDraft',
@@ -105,6 +105,46 @@ function parseChecks(value: unknown): PrChecksSummary {
   return summary
 }
 
+function parseCommits(value: unknown): PrCommit[] {
+  const rec = asRecord(value)
+  const rawList = Array.isArray(value)
+    ? value
+    : (rec && Array.isArray(rec.nodes) ? rec.nodes : [])
+  const commits: PrCommit[] = []
+  for (const entry of rawList) {
+    const item = asRecord(entry)
+    if (!item) continue
+    const oid = optionalString(item.oid) ?? ''
+    const rawHeadline = optionalString(item.messageHeadline)
+      ?? optionalString(item.message)?.split(/\r?\n/)[0]?.trim()
+      ?? ''
+    const messageHeadline = rawHeadline || (oid ? oid.slice(0, 7) : '')
+    if (!messageHeadline && !oid) continue
+    const committedDate = optionalString(item.committedDate) ?? optionalString(item.authoredDate)
+    const authors = Array.isArray(item.authors) ? parsePeople(item.authors) : []
+    const author = authors[0] ?? parsePerson(item.author) ?? undefined
+    commits.push({
+      oid,
+      messageHeadline,
+      ...(committedDate ? { committedDate } : {}),
+      ...(author ? { author } : {})
+    })
+  }
+  return commits
+    .map((commit, index) => ({
+      commit,
+      index,
+      ts: commit.committedDate ? Date.parse(commit.committedDate) : Number.NaN
+    }))
+    .sort((a, b) => {
+      const aValid = !Number.isNaN(a.ts)
+      const bValid = !Number.isNaN(b.ts)
+      if (aValid && bValid && a.ts !== b.ts) return b.ts - a.ts
+      return b.index - a.index
+    })
+    .map(item => item.commit)
+}
+
 function countCollection(value: unknown): number {
   if (Array.isArray(value)) return value.length
   const rec = asRecord(value)
@@ -171,6 +211,7 @@ function parsePr(value: unknown): PrInfo {
     ...(createdAt ? { createdAt } : {}),
     ...(updatedAt ? { updatedAt } : {}),
     commitCount: countCollection(record.commits),
+    commits: parseCommits(record.commits),
     commentCount: countCollection(record.comments),
     assignees: parsePeople(record.assignees)
   }

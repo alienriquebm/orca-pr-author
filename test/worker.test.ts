@@ -18,6 +18,7 @@ const samplePr = (overrides: Partial<Extract<Result, { kind: 'found' }>['pr']> =
   reviewers: [],
   checks: { passed: 0, failed: 0, pending: 0, total: 0 },
   commitCount: 1,
+  commits: [],
   commentCount: 0,
   assignees: [],
   ...overrides
