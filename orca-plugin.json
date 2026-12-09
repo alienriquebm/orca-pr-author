@@ -1,0 +1,27 @@
+{
+  "manifestVersion": 2,
+  "id": "pr-author",
+  "name": "PR Author",
+  "version": "0.1.0",
+  "description": "Shows the author of the pull request for the focused worktree.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "dist/worker.js",
+  "capabilities": [
+    { "kind": "workspace:read" }
+  ],
+  "contributes": {
+    "commands": [
+      { "id": "pr-author.refresh", "title": "Refresh Current PR Author" }
+    ],
+    "events": [
+      { "on": "workspace.changed" }
+    ],
+    "statusBarItems": [
+      { "id": "pr-author-status", "text": "", "command": "pr-author.refresh" }
+    ]
+  }
+}

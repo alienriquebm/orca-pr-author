@@ -1,0 +1,461 @@
+// src/cache.ts
+var cacheKey = (worktree) => JSON.stringify([worktree.hostId, worktree.path, worktree.branch]);
+var Cache = class {
+  entries = /* @__PURE__ */ new Map();
+  get(key) {
+    const entry = this.entries.get(key);
+    return entry && { value: entry.value, isStale: Date.now() >= entry.expires };
+  }
+  set(key, value) {
+    this.entries.set(key, { value, expires: Date.now() + (value.kind === "found" ? 6e4 : 3e4) });
+  }
+  invalidate(key) {
+    this.entries.delete(key);
+  }
+};
+
+// src/exec-utils.ts
+import { execFile } from "node:child_process";
+import { homedir } from "node:os";
+import { delimiter, join } from "node:path";
+var run = (file, args, options) => new Promise((resolve, reject) => {
+  const path = [
+    process.env.PATH ?? "",
+    "/opt/homebrew/bin",
+    "/usr/local/bin",
+    join(homedir(), ".local/bin"),
+    join(homedir(), ".nix-profile/bin")
+  ].join(delimiter);
+  execFile(file, args, {
+    ...options,
+    env: { ...process.env, PATH: path, GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0" },
+    timeout: 8e3,
+    maxBuffer: 10 * 1024 * 1024,
+    encoding: "utf8"
+  }, (error, stdout, stderr) => {
+    if (error) {
+      reject(new Error(`${file}: ${stderr.trim() || error.message}`, { cause: error }));
+    } else {
+      resolve(stdout);
+    }
+  });
+});
+function shellQuotePosix(value) {
+  return `'${value.replace(/'/g, "'\\''")}'`;
+}
+
+// src/format.ts
+var HIDDEN = { visible: false };
+function formatResult(result, worktree) {
+  if (result.kind === "none") return HIDDEN;
+  const pr = result.pr;
+  const login = pr.author.login.replace(/^app\//, "").trim();
+  const name = pr.author.name.trim();
+  const displayName = name || login;
+  if (!displayName) return HIDDEN;
+  const handle = login ? `@${login}` : "";
+  const authorDetail = name && handle ? `${name} (${handle})` : name || handle;
+  return {
+    text: `${displayName} - ${worktree.branch}`,
+    tone: "neutral",
+    visible: true,
+    tooltip: `PR #${pr.number}: ${pr.title}
+Autor: ${authorDetail}
+Estado: ${pr.isDraft ? "DRAFT" : pr.state}
+Rama: ${worktree.branch} (${worktree.hostId})
+Clic para actualizar`
+  };
+}
+function formatError(_error) {
+  return HIDDEN;
+}
+
+// src/git-url.ts
+function parseGitUrl(input) {
+  const value = input.trim();
+  let host;
+  let path;
+  if (/^(https?|ssh):\/\//i.test(value)) {
+    const url = new URL(value);
+    host = url.hostname;
+    path = url.pathname.replace(/^\/+/, "");
+  } else {
+    const match = /^(?:[^@/:]+@)?([^/:]+):(.+)$/.exec(value);
+    if (!match) throw new Error("URL de remoto Git no compatible");
+    host = match[1];
+    path = match[2];
+  }
+  const parts = path.replace(/\.git\/?$/, "").replace(/\/$/, "").split("/");
+  if (parts.length !== 2 || parts.some((part) => !part || part === "." || part === "..")) {
+    throw new Error("El remoto Git no identifica un repositorio owner/repo");
+  }
+  if (/^github\.com-.+$/i.test(host)) host = "github.com";
+  return { host, owner: parts[0], repo: parts[1] };
+}
+function repoArgument(repo) {
+  return `${repo.host === "github.com" ? "" : `${repo.host}/`}${repo.owner}/${repo.repo}`;
+}
+
+// src/ssh-resolver.ts
+import { readFile } from "node:fs/promises";
+import { homedir as homedir2 } from "node:os";
+import { join as join2 } from "node:path";
+var configPath = join2(homedir2(), ".config", "orca-pr-author", "hosts.json");
+async function optionalFile(path) {
+  try {
+    return await readFile(path, "utf8");
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "ENOENT") return void 0;
+    throw error;
+  }
+}
+function parseConfig(text, id) {
+  const data = JSON.parse(text);
+  if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("El mapa de hosts debe ser un objeto JSON");
+  const entry = Object.entries(data).find(([key]) => key === id)?.[1];
+  if (entry === void 0) return void 0;
+  if (!entry || typeof entry !== "object" || Array.isArray(entry)) throw new Error(`Configuraci\xF3n SSH inv\xE1lida para ${id}`);
+  const record = Object.fromEntries(Object.entries(entry));
+  const { destination, port, identityFile } = record;
+  if (typeof destination !== "string" || !destination || destination.startsWith("-") || /[\s\0]/.test(destination) || port !== void 0 && (!Number.isInteger(port) || port < 1 || port > 65535) || identityFile !== void 0 && (typeof identityFile !== "string" || !identityFile)) {
+    throw new Error(`Configuraci\xF3n SSH inv\xE1lida para ${id}`);
+  }
+  return { destination, port, identityFile };
+}
+var SshResolver = class {
+  constructor(run2) {
+    this.run = run2;
+  }
+  run;
+  hosts = [];
+  async target(id, signal) {
+    const config = await optionalFile(configPath);
+    const explicit = config && parseConfig(config, id);
+    if (explicit) return explicit;
+    if (id.startsWith("runtime:")) {
+      throw new Error(`No hay destino SSH verificable para ${id}; configura ${configPath}`);
+    }
+    if (!this.hosts.some((host2) => `ssh:${host2.id}` === id)) {
+      const output = await this.run(process.env.ORCA_CLI_COMMAND || "orca", ["host", "list", "--json"], { signal });
+      const result = JSON.parse(output);
+      if (!result || typeof result !== "object" || !("result" in result) || !result.result || typeof result.result !== "object" || !("hosts" in result.result) || !Array.isArray(result.result.hosts)) throw new Error("Respuesta inv\xE1lida de orca host list");
+      this.hosts = result.result.hosts.filter((host2) => !!host2 && typeof host2 === "object" && "id" in host2 && typeof host2.id === "string" && "name" in host2 && typeof host2.name === "string" && "kind" in host2 && typeof host2.kind === "string");
+    }
+    const host = this.hosts.find((row) => row.kind === "ssh" && `ssh:${row.id}` === id);
+    const sshConfig = await optionalFile(join2(homedir2(), ".ssh", "config"));
+    const aliases = sshConfig?.split(/\r?\n/).flatMap((line) => {
+      const match = /^\s*Host\s+([^#]+?)(?:\s*#.*)?$/i.exec(line);
+      return match ? match[1].trim().split(/\s+/) : [];
+    }) ?? [];
+    if (host && aliases.includes(host.name) && !/[*?!]/.test(host.name) && !host.name.startsWith("-")) {
+      return { destination: host.name };
+    }
+    throw new Error(`No hay destino SSH verificable para ${id}; configura ${configPath}`);
+  }
+  async resolve(worktree, signal) {
+    const target = await this.target(worktree.hostId, signal);
+    const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"];
+    if (target.port) args.push("-p", String(target.port));
+    if (target.identityFile) args.push("-i", target.identityFile);
+    const script = `export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/bin"; cd -- ${shellQuotePosix(worktree.path)} || exit 1; if command -v gh >/dev/null 2>&1 && result=$(GH_PROMPT_DISABLED=1 gh pr view --json number,title,state,url,author,isDraft 2>/dev/null); then printf 'GH_JSON:%s\\n' "$result"; else printf 'ORIGIN_URL:'; git config --get remote.origin.url; fi`;
+    args.push(target.destination, "sh", "-c", shellQuotePosix(script));
+    return this.run("ssh", args, { signal });
+  }
+};
+
+// src/pr-resolver.ts
+var fields = "number,title,state,url,author,isDraft";
+function parsePr(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Respuesta de PR inv\xE1lida");
+  const record = Object.fromEntries(Object.entries(value));
+  const author = record.author;
+  if (!Number.isInteger(record.number) || typeof record.title !== "string" || !["OPEN", "CLOSED", "MERGED"].includes(record.state) || typeof record.url !== "string" || typeof record.isDraft !== "boolean" || !author || typeof author !== "object" || typeof author.login !== "string" && typeof author.name !== "string") {
+    throw new Error("Respuesta de PR incompleta");
+  }
+  return {
+    number: record.number,
+    title: record.title,
+    state: record.state,
+    url: record.url,
+    isDraft: record.isDraft,
+    author: { login: typeof author.login === "string" ? author.login : "", name: typeof author.name === "string" ? author.name : "" }
+  };
+}
+var PrResolver = class {
+  constructor(run2) {
+    this.run = run2;
+    this.ssh = new SshResolver(run2);
+  }
+  run;
+  ssh;
+  async list(origin, branch, signal) {
+    const repo = repoArgument(parseGitUrl(origin));
+    const output = await this.run("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--limit", "100", "--json", fields], { signal });
+    const parsed = JSON.parse(output);
+    if (!Array.isArray(parsed)) throw new Error("Respuesta de lista de PR inv\xE1lida");
+    const prs = parsed.map(parsePr);
+    const pr = prs.find((item) => item.state === "OPEN") ?? prs[0];
+    return pr ? { kind: "found", pr } : { kind: "none" };
+  }
+  async resolve(worktree, signal) {
+    if (worktree.hostId === "local") {
+      let output2;
+      try {
+        output2 = await this.run("gh", ["pr", "view", "--json", fields], { cwd: worktree.path, signal });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        const origin = await this.run("git", ["-C", worktree.path, "config", "--get", "remote.origin.url"], { signal });
+        return this.list(origin, worktree.branch, signal);
+      }
+      return { kind: "found", pr: parsePr(JSON.parse(output2)) };
+    }
+    if (!worktree.hostId.startsWith("ssh:") && !worktree.hostId.startsWith("runtime:")) {
+      throw new Error(`Host no compatible: ${worktree.hostId}`);
+    }
+    if (worktree.linkedPrUrl) {
+      let output2;
+      try {
+        output2 = await this.run("gh", ["pr", "view", worktree.linkedPrUrl, "--json", fields], { signal });
+      } catch (error) {
+        if (signal.aborted) throw error;
+        if (!worktree.remoteUrl) throw error;
+      }
+      if (output2 !== void 0) return { kind: "found", pr: parsePr(JSON.parse(output2)) };
+    }
+    if (worktree.remoteUrl) {
+      return this.list(worktree.remoteUrl, worktree.branch, signal);
+    }
+    const output = await this.ssh.resolve(worktree, signal);
+    if (output.startsWith("GH_JSON:")) return { kind: "found", pr: parsePr(JSON.parse(output.slice(8))) };
+    if (output.startsWith("ORIGIN_URL:")) return this.list(output.slice(11).trim(), worktree.branch, signal);
+    throw new Error("Respuesta SSH inesperada");
+  }
+};
+
+// src/worktree-context.ts
+function stripRefsHeads(branch) {
+  return typeof branch === "string" ? branch.replace(/^refs\/heads\//, "") : "";
+}
+function asRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
+}
+function extractLinkedPrUrl(row) {
+  const candidates = [
+    ...row.linkedWorkItem ? [row.linkedWorkItem] : [],
+    ...Array.isArray(row.linkedItems) ? row.linkedItems : []
+  ];
+  for (const item of candidates) {
+    if (item?.provider === "github" && item.type === "pr" && typeof item.url === "string" && item.url) {
+      return item.url;
+    }
+  }
+  return void 0;
+}
+function extractRemoteFromWorktree(row) {
+  if (typeof row.projectId === "string") {
+    const match = /^github:([^/\s]+\/[^/\s]+)$/.exec(row.projectId.trim());
+    if (match) return `https://github.com/${match[1]}.git`;
+  }
+  const identity = row.linkedTaskSourceContext?.providerIdentity;
+  if (identity?.provider === "github" && typeof identity.owner === "string" && typeof identity.repo === "string" && identity.owner && identity.repo) {
+    return `https://github.com/${identity.owner}/${identity.repo}.git`;
+  }
+  return void 0;
+}
+async function listEnvironments(run2, signal) {
+  const output = await run2(process.env.ORCA_CLI_COMMAND || "orca", ["host", "list", "--json"], { signal });
+  const parsed = asRecord(JSON.parse(output));
+  const result = asRecord(parsed?.result);
+  if (!Array.isArray(result?.hosts)) return [];
+  return result.hosts.flatMap((entry) => {
+    const host = asRecord(entry);
+    if (host?.kind === "environment" && typeof host.id === "string" && host.id) {
+      return [{ id: host.id, name: typeof host.name === "string" ? host.name : host.id }];
+    }
+    return [];
+  });
+}
+async function resolveRepoRemote(run2, envId, repoId, signal) {
+  const output = await run2(process.env.ORCA_CLI_COMMAND || "orca", ["repo", "list", "--environment", envId, "--json"], { signal });
+  const parsed = asRecord(JSON.parse(output));
+  const result = asRecord(parsed?.result);
+  if (!Array.isArray(result?.repos)) return void 0;
+  for (const entry of result.repos) {
+    const repo = asRecord(entry);
+    if (repo?.id !== repoId) continue;
+    const identity = asRecord(repo.gitRemoteIdentity);
+    if (typeof identity?.remoteUrl === "string" && identity.remoteUrl.trim()) {
+      return identity.remoteUrl.trim();
+    }
+    if (typeof identity?.canonicalKey === "string" && identity.canonicalKey.trim()) {
+      return `https://${identity.canonicalKey.trim()}.git`;
+    }
+  }
+  return void 0;
+}
+async function readFromEnvironments(context, run2, signal) {
+  const envs = await listEnvironments(run2, signal);
+  if (!envs.length) return { worktree: null, ambiguous: false };
+  const cli = process.env.ORCA_CLI_COMMAND || "orca";
+  const matches = [];
+  for (const env2 of envs) {
+    if (signal.aborted) throw new Error("Aborted");
+    let output;
+    try {
+      output = await run2(cli, ["worktree", "list", "--environment", env2.id, "--limit", "500", "--json"], { signal });
+    } catch (error) {
+      if (signal.aborted) throw error;
+      continue;
+    }
+    const parsed = asRecord(JSON.parse(output));
+    const result = asRecord(parsed?.result);
+    if (!Array.isArray(result?.worktrees)) continue;
+    const rows = result.worktrees.filter((item) => {
+      const rec = asRecord(item);
+      return !!rec && typeof rec.id === "string" && typeof rec.path === "string";
+    });
+    const exact = context.workspaceId ? rows.filter((row2) => row2.id === context.workspaceId) : [];
+    const found = exact.length ? exact : rows.filter((row2) => row2.displayName === context.displayName && stripRefsHeads(row2.branch) === context.branch);
+    for (const row2 of found) matches.push({ env: env2, row: row2 });
+  }
+  if (matches.length !== 1) return { worktree: null, ambiguous: matches.length > 1 };
+  const { env, row } = matches[0];
+  const branch = stripRefsHeads(row.branch);
+  if (!row.path || !branch || branch === "HEAD") return { worktree: null, ambiguous: false };
+  if (branch !== context.branch) throw new Error("La rama del workspace est\xE1 cambiando");
+  const linkedPrUrl = extractLinkedPrUrl(row);
+  let remoteUrl = extractRemoteFromWorktree(row);
+  if (!remoteUrl && row.repoId) {
+    try {
+      remoteUrl = await resolveRepoRemote(run2, env.id, row.repoId, signal);
+    } catch (error) {
+      if (signal.aborted) throw error;
+    }
+  }
+  return {
+    worktree: {
+      id: row.id,
+      path: row.path,
+      branch,
+      hostId: `runtime:${env.id}`,
+      ...linkedPrUrl ? { linkedPrUrl } : {},
+      ...remoteUrl ? { remoteUrl } : {}
+    },
+    ambiguous: false
+  };
+}
+async function readWorktree(orca, run2 = run, signal = new AbortController().signal) {
+  const context = await orca.host.call("workspace.readContext");
+  if (!context?.branch || context.branch === "HEAD") return null;
+  const { workspaces, truncated } = await orca.host.call("workspace.list");
+  const exact = context.workspaceId ? workspaces.filter((row) => row.id === context.workspaceId) : [];
+  const matches = exact.length ? exact : workspaces.filter((row) => row.name === context.displayName && row.branch === context.branch);
+  if (matches.length === 1) {
+    const row = matches[0];
+    if (row.kind !== "worktree" || !row.path || !row.branch || row.branch === "HEAD") return null;
+    if (row.branch !== context.branch) throw new Error("La rama del workspace est\xE1 cambiando");
+    return { id: row.id, path: row.path, branch: row.branch, hostId: row.hostId ?? "local" };
+  }
+  if (matches.length === 0) {
+    const envMatch = await readFromEnvironments(context, run2, signal);
+    if (envMatch.worktree) return envMatch.worktree;
+    if (envMatch.ambiguous) {
+      throw new Error("No se pudo identificar de forma inequ\xEDvoca el workspace activo");
+    }
+  }
+  if (truncated || matches.length > 1 || context.workspaceId) {
+    throw new Error("No se pudo identificar de forma inequ\xEDvoca el workspace activo");
+  }
+  return null;
+}
+
+// src/worker.ts
+var Controller = class {
+  constructor(read, resolve, update, log) {
+    this.read = read;
+    this.resolve = resolve;
+    this.update = update;
+    this.log = log;
+  }
+  read;
+  resolve;
+  update;
+  log;
+  cache = new Cache();
+  seq = 0;
+  abort;
+  updates = Promise.resolve();
+  publish(seq, display) {
+    this.updates = this.updates.then(async () => {
+      if (seq === this.seq) await this.update(display);
+    }).catch((error) => this.log(`Status bar: ${String(error)}`));
+    return this.updates;
+  }
+  async refresh(force = false) {
+    const seq = ++this.seq;
+    this.abort?.abort();
+    this.abort = new AbortController();
+    const signal = this.abort.signal;
+    await this.publish(seq, HIDDEN);
+    try {
+      const worktree = await this.read(signal);
+      if (seq !== this.seq || !worktree) return;
+      const key = cacheKey(worktree);
+      if (force) this.cache.invalidate(key);
+      const cached = this.cache.get(key);
+      if (cached) {
+        await this.publish(seq, formatResult(cached.value, worktree));
+        if (!cached.isStale || seq !== this.seq) return;
+      }
+      const result = await this.resolve(worktree, signal);
+      if (seq !== this.seq) return;
+      this.cache.set(key, result);
+      await this.publish(seq, formatResult(result, worktree));
+    } catch (error) {
+      if (seq !== this.seq || signal.aborted) return;
+      this.log(`PR lookup: ${error instanceof Error ? error.message : String(error)}`);
+      await this.publish(seq, formatError(error));
+    }
+  }
+  dispose() {
+    ++this.seq;
+    this.abort?.abort();
+  }
+};
+var dispose;
+function activate(orca) {
+  const resolver = new PrResolver(run);
+  const controller = new Controller(
+    (signal) => readWorktree(orca, run, signal),
+    (worktree, signal) => resolver.resolve(worktree, signal),
+    async (display) => {
+      await orca.host.call("statusBar.update", { id: "pr-author-status", ...display });
+    },
+    (message) => orca.log(message)
+  );
+  const command = orca.commands.register("pr-author.refresh", () => {
+    void controller.refresh(true);
+  });
+  const subscription = orca.events.on("workspace.changed", () => {
+    void controller.refresh();
+  });
+  const timer = setInterval(() => {
+    void controller.refresh();
+  }, 12e4);
+  void controller.refresh();
+  dispose = () => {
+    controller.dispose();
+    clearInterval(timer);
+    subscription.dispose();
+    command.dispose();
+  };
+}
+function deactivate() {
+  dispose?.();
+  dispose = void 0;
+}
+export {
+  Controller,
+  deactivate,
+  activate as default
+};

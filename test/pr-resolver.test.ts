@@ -1,0 +1,66 @@
+import { expect, it, vi } from 'vitest'
+import { PrResolver } from '../src/pr-resolver'
+import type { Run, Worktree } from '../src/types'
+
+const worktree: Worktree = { id: '1', path: '/repo', hostId: 'local', branch: 'feature' }
+const pr = { number: 1, title: 'Title', state: 'OPEN', url: 'https://github.com/a/b/pull/1', isDraft: false, author: { login: 'alice', name: 'Alice' } }
+const signal = new AbortController().signal
+
+it('resolves a local PR directly', async () => {
+  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify(pr))
+  expect(await new PrResolver(run).resolve(worktree, signal)).toEqual({ kind: 'found', pr })
+  expect(run).toHaveBeenCalledOnce()
+})
+
+it('falls back to origin and prefers open PRs', async () => {
+  const run = vi.fn<Run>().mockRejectedValueOnce(new Error('no upstream'))
+    .mockResolvedValueOnce('git@github.com:a/b.git\n')
+    .mockResolvedValueOnce(JSON.stringify([{ ...pr, state: 'CLOSED' }, pr]))
+  expect(await new PrResolver(run).resolve(worktree, signal)).toEqual({ kind: 'found', pr })
+  expect(run.mock.calls[2][1]).toContain('a/b')
+})
+
+it('surfaces errors rather than treating failed queries as no PR', async () => {
+  const run = vi.fn<Run>().mockRejectedValueOnce(new Error('no PR'))
+    .mockResolvedValueOnce('git@github.com:a/b.git')
+    .mockRejectedValueOnce(new Error('not authenticated'))
+  await expect(new PrResolver(run).resolve(worktree, signal)).rejects.toThrow('not authenticated')
+})
+
+it('does not silently hide invalid gh output behind a fallback', async () => {
+  const run = vi.fn<Run>().mockResolvedValue('invalid json')
+  await expect(new PrResolver(run).resolve(worktree, signal)).rejects.toThrow()
+  expect(run).toHaveBeenCalledOnce()
+})
+
+it('resolves a paired environment PR via linkedPrUrl without SSH', async () => {
+  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify(pr))
+  const remote: Worktree = {
+    id: 'remote-1',
+    path: '/home/user/wt',
+    hostId: 'runtime:env-1',
+    branch: 'feature',
+    linkedPrUrl: 'https://github.com/a/b/pull/1',
+    remoteUrl: 'https://github.com/a/b.git'
+  }
+  expect(await new PrResolver(run).resolve(remote, signal)).toEqual({ kind: 'found', pr })
+  expect(run).toHaveBeenCalledOnce()
+  expect(run.mock.calls[0][0]).toBe('gh')
+  expect(run.mock.calls[0][1]).toContain('https://github.com/a/b/pull/1')
+})
+
+it('resolves a paired environment PR via remoteUrl and branch without SSH', async () => {
+  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify([pr]))
+  const remote: Worktree = {
+    id: 'remote-2',
+    path: '/home/user/wt',
+    hostId: 'runtime:env-1',
+    branch: 'feature',
+    remoteUrl: 'git@github.com:a/b.git'
+  }
+  expect(await new PrResolver(run).resolve(remote, signal)).toEqual({ kind: 'found', pr })
+  expect(run).toHaveBeenCalledOnce()
+  expect(run.mock.calls[0][0]).toBe('gh')
+  expect(run.mock.calls[0][1]).toContain('a/b')
+  expect(run.mock.calls[0][1]).toContain('feature')
+})
