@@ -12,6 +12,8 @@ export class Controller {
   private seq = 0
   private abort?: AbortController
   private updates: Promise<void> = Promise.resolve()
+  private activeKey?: string
+  private initialized = false
 
   constructor(
     private readonly read: (signal: AbortSignal) => Promise<Worktree | null>,
@@ -32,24 +34,41 @@ export class Controller {
     this.abort?.abort()
     this.abort = new AbortController()
     const signal = this.abort.signal
-    await this.publish(seq, HIDDEN)
+    if (!this.initialized) {
+      this.initialized = true
+      await this.publish(seq, HIDDEN)
+    }
     try {
       const worktree = await this.read(signal)
-      if (seq !== this.seq || !worktree) return
+      if (seq !== this.seq) return
+      if (!worktree) {
+        this.activeKey = undefined
+        await this.publish(seq, HIDDEN)
+        return
+      }
       const key = cacheKey(worktree)
+      const changedWorktree = key !== this.activeKey
       if (force) this.cache.invalidate(key)
       const cached = this.cache.get(key)
       if (cached) {
-        await this.publish(seq, formatResult(cached.value, worktree))
+        const display = formatResult(cached.value, worktree)
+        this.activeKey = display.visible ? key : undefined
+        await this.publish(seq, display)
         if (!cached.isStale || seq !== this.seq) return
+      } else if (changedWorktree && this.activeKey !== undefined) {
+        this.activeKey = undefined
+        await this.publish(seq, HIDDEN)
       }
       const result = await this.resolve(worktree, signal)
       if (seq !== this.seq) return
       this.cache.set(key, result)
-      await this.publish(seq, formatResult(result, worktree))
+      const display = formatResult(result, worktree)
+      this.activeKey = display.visible ? key : undefined
+      await this.publish(seq, display)
     } catch (error) {
       if (seq !== this.seq || signal.aborted) return
       this.log(`PR lookup: ${error instanceof Error ? error.message : String(error)}`)
+      this.activeKey = undefined
       await this.publish(seq, formatError(error))
     }
   }

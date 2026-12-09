@@ -1,4 +1,5 @@
 import { expect, it, vi } from 'vitest'
+import type { Display } from '../src/format'
 import { Controller } from '../src/worker'
 import type { Result, Worktree } from '../src/types'
 
@@ -42,5 +43,59 @@ it('hides status bar when lookup fails', async () => {
   await controller.refresh()
   expect(update).toHaveBeenLastCalledWith({ visible: false })
   expect(log).toHaveBeenCalledWith('PR lookup: gh failed')
+  controller.dispose()
+})
+
+it('does not flicker hidden when refreshing the same worktree', async () => {
+  const worktree: Worktree = { id: 'a', path: '/a', hostId: 'local', branch: 'feature' }
+  const found: Result = {
+    kind: 'found',
+    pr: { number: 7, title: 'PR', state: 'OPEN', url: 'url', isDraft: false, author: { login: 'alice', name: 'Alice' } }
+  }
+  const update = vi.fn(async (_display: Display) => {})
+  const controller = new Controller(async () => worktree, async () => found, update, () => {})
+  await controller.refresh()
+  update.mockClear()
+
+  await controller.refresh()
+  await controller.refresh(true)
+
+  expect(update.mock.calls.some(([display]) => display.visible === false)).toBe(false)
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Alice - feature', visible: true }))
+  controller.dispose()
+})
+
+it('hides previous author immediately when switching to an uncached worktree', async () => {
+  const a: Worktree = { id: 'a', path: '/a', hostId: 'local', branch: 'a' }
+  const b: Worktree = { id: 'b', path: '/b', hostId: 'local', branch: 'b' }
+  let selected = a
+  let finishB: (result: Result) => void = () => {}
+  const update = vi.fn(async () => {})
+  const controller = new Controller(
+    async () => selected,
+    worktree => {
+      if (worktree.id === 'a') {
+        return Promise.resolve({
+          kind: 'found',
+          pr: { number: 1, title: 'A', state: 'OPEN', url: 'url', isDraft: false, author: { login: 'alice', name: 'Alice' } }
+        })
+      }
+      return new Promise(resolve => { finishB = resolve })
+    },
+    update,
+    () => {}
+  )
+  await controller.refresh()
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Alice - a', visible: true }))
+
+  selected = b
+  const pending = controller.refresh()
+  await vi.waitFor(() => expect(update).toHaveBeenLastCalledWith({ visible: false }))
+  finishB({
+    kind: 'found',
+    pr: { number: 2, title: 'B', state: 'OPEN', url: 'url', isDraft: false, author: { login: 'bob', name: 'Bob' } }
+  })
+  await pending
+  expect(update).toHaveBeenLastCalledWith(expect.objectContaining({ text: 'Bob - b', visible: true }))
   controller.dispose()
 })

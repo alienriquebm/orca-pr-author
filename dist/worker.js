@@ -385,6 +385,8 @@ var Controller = class {
   seq = 0;
   abort;
   updates = Promise.resolve();
+  activeKey;
+  initialized = false;
   publish(seq, display) {
     this.updates = this.updates.then(async () => {
       if (seq === this.seq) await this.update(display);
@@ -396,24 +398,41 @@ var Controller = class {
     this.abort?.abort();
     this.abort = new AbortController();
     const signal = this.abort.signal;
-    await this.publish(seq, HIDDEN);
+    if (!this.initialized) {
+      this.initialized = true;
+      await this.publish(seq, HIDDEN);
+    }
     try {
       const worktree = await this.read(signal);
-      if (seq !== this.seq || !worktree) return;
+      if (seq !== this.seq) return;
+      if (!worktree) {
+        this.activeKey = void 0;
+        await this.publish(seq, HIDDEN);
+        return;
+      }
       const key = cacheKey(worktree);
+      const changedWorktree = key !== this.activeKey;
       if (force) this.cache.invalidate(key);
       const cached = this.cache.get(key);
       if (cached) {
-        await this.publish(seq, formatResult(cached.value, worktree));
+        const display2 = formatResult(cached.value, worktree);
+        this.activeKey = display2.visible ? key : void 0;
+        await this.publish(seq, display2);
         if (!cached.isStale || seq !== this.seq) return;
+      } else if (changedWorktree && this.activeKey !== void 0) {
+        this.activeKey = void 0;
+        await this.publish(seq, HIDDEN);
       }
       const result = await this.resolve(worktree, signal);
       if (seq !== this.seq) return;
       this.cache.set(key, result);
-      await this.publish(seq, formatResult(result, worktree));
+      const display = formatResult(result, worktree);
+      this.activeKey = display.visible ? key : void 0;
+      await this.publish(seq, display);
     } catch (error) {
       if (seq !== this.seq || signal.aborted) return;
       this.log(`PR lookup: ${error instanceof Error ? error.message : String(error)}`);
+      this.activeKey = void 0;
       await this.publish(seq, formatError(error));
     }
   }
