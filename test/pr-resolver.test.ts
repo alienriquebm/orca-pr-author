@@ -118,3 +118,22 @@ it('resolves a paired environment PR via remoteUrl and branch without SSH', asyn
   expect(run.mock.calls[0][1]).toContain('a/b')
   expect(run.mock.calls[0][1]).toContain('feature')
 })
+
+it('infers CHANGES_REQUESTED from latestReviews when reviewDecision is empty or REVIEW_REQUIRED', async () => {
+  const withoutDecision = {
+    ...rawPr,
+    reviewDecision: '',
+    latestReviews: [{ author: { login: 'bob', name: 'Bob' }, state: 'CHANGES_REQUESTED' }]
+  }
+  const runEmpty = vi.fn<Run>().mockResolvedValue(JSON.stringify(withoutDecision))
+  const resEmpty = await new PrResolver(runEmpty).resolve(worktree, signal)
+  expect(resEmpty.kind === 'found' && resEmpty.pr.reviewDecision).toBe('CHANGES_REQUESTED')
+
+  const withReviewRequired = {
+    ...withoutDecision,
+    reviewDecision: 'REVIEW_REQUIRED'
+  }
+  const runRequired = vi.fn<Run>().mockResolvedValue(JSON.stringify(withReviewRequired))
+  const resRequired = await new PrResolver(runRequired).resolve(worktree, signal)
+  expect(resRequired.kind === 'found' && resRequired.pr.reviewDecision).toBe('CHANGES_REQUESTED')
+})

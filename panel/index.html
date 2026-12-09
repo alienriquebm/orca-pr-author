@@ -210,6 +210,13 @@
         flex-wrap: wrap;
       }
 
+      .pr-header-pills {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
       .pr-number-link {
         display: inline-flex;
         align-items: center;
@@ -755,6 +762,17 @@
         return pill
       }
 
+      function effectiveReviewDecision(pr) {
+        if (pr.reviewDecision === 'CHANGES_REQUESTED') return 'CHANGES_REQUESTED'
+        const reviewers = pr.reviewers || []
+        if (pr.reviewDecision !== 'APPROVED' && reviewers.some(r => r.state === 'CHANGES_REQUESTED')) {
+          return 'CHANGES_REQUESTED'
+        }
+        if (pr.reviewDecision) return pr.reviewDecision
+        if (reviewers.some(r => r.state === 'APPROVED')) return 'APPROVED'
+        return undefined
+      }
+
       function renderPrHeroCard(pr) {
         const card = el('div', 'card')
         const provider = detectProvider(pr.url)
@@ -785,9 +803,14 @@
             : pr.state === 'CLOSED'
               ? 'Closed'
               : 'Open'
-        topRow.appendChild(
+        const pills = el('div', 'pr-header-pills')
+        pills.appendChild(
           makePill(stateTone, pr.state === 'MERGED' ? ICONS.merged(12) : ICONS.pr(12), stateText)
         )
+        if (pr.state === 'OPEN' && effectiveReviewDecision(pr) === 'CHANGES_REQUESTED') {
+          pills.appendChild(makePill('tone-red', ICONS.x(12), 'Changes requested'))
+        }
+        topRow.appendChild(pills)
         card.appendChild(topRow)
 
         card.appendChild(el('div', 'pr-title', pr.title))
@@ -996,11 +1019,12 @@
         const card = el('div', 'card')
         const header = el('div', 'section-label')
         header.appendChild(el('span', '', 'Reviews'))
-        if (pr.reviewDecision === 'APPROVED') {
+        const decision = effectiveReviewDecision(pr)
+        if (decision === 'APPROVED') {
           header.appendChild(makePill('tone-green', ICONS.check(11), 'Approved'))
-        } else if (pr.reviewDecision === 'CHANGES_REQUESTED') {
+        } else if (decision === 'CHANGES_REQUESTED') {
           header.appendChild(makePill('tone-red', ICONS.x(11), 'Changes requested'))
-        } else if (pr.reviewDecision === 'REVIEW_REQUIRED') {
+        } else if (decision === 'REVIEW_REQUIRED') {
           header.appendChild(makePill('tone-amber', ICONS.clock(11), 'Review required'))
         }
         card.appendChild(header)

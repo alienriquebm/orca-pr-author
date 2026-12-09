@@ -27,7 +27,7 @@
       {
         "id": "pr-details",
         "title": "PR Details",
-        "icon": "branch",
+        "icon": "file-text",
         "entry": "panel/index.html"
       }
     ]

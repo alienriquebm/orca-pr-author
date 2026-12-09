@@ -297,8 +297,9 @@ function parsePr(value) {
     throw new Error("Respuesta de PR incompleta");
   }
   const baseRefName = optionalString(record.baseRefName);
+  const reviewers = parseReviewers(record.latestReviews, record.reviewRequests);
   const rawDecision = optionalString(record.reviewDecision);
-  const reviewDecision = rawDecision === "APPROVED" || rawDecision === "CHANGES_REQUESTED" || rawDecision === "REVIEW_REQUIRED" ? rawDecision : void 0;
+  const reviewDecision = rawDecision === "CHANGES_REQUESTED" ? "CHANGES_REQUESTED" : rawDecision !== "APPROVED" && reviewers.some((reviewer) => reviewer.state === "CHANGES_REQUESTED") ? "CHANGES_REQUESTED" : rawDecision === "APPROVED" || rawDecision === "REVIEW_REQUIRED" ? rawDecision : reviewers.some((reviewer) => reviewer.state === "APPROVED") ? "APPROVED" : void 0;
   const rawMergeable = optionalString(record.mergeable);
   const mergeable = rawMergeable === "MERGEABLE" || rawMergeable === "CONFLICTING" || rawMergeable === "UNKNOWN" ? rawMergeable : void 0;
   const mergeStateStatus = optionalString(record.mergeStateStatus);
@@ -317,7 +318,7 @@ function parsePr(value) {
     labels: parseLabels(record.labels),
     ...baseRefName ? { baseRefName } : {},
     ...reviewDecision ? { reviewDecision } : {},
-    reviewers: parseReviewers(record.latestReviews, record.reviewRequests),
+    reviewers,
     ...mergeable ? { mergeable } : {},
     ...mergeStateStatus ? { mergeStateStatus } : {},
     checks: parseChecks(record.statusCheckRollup),
