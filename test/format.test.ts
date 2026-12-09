@@ -13,19 +13,24 @@ const pr: PrInfo = {
   additions: 10,
   deletions: 4,
   changedFiles: 2,
-  labels: []
+  labels: [],
+  reviewers: [],
+  checks: { passed: 0, failed: 0, pending: 0, total: 0 },
+  commitCount: 1,
+  commentCount: 0,
+  assignees: []
 }
 
 it('formats author name and branch, falling back to login when name is empty', () => {
   expect(formatResult({ kind: 'found', pr: { ...pr, isDraft: true } }, worktree)).toMatchObject({
     text: 'Renovate - feature',
     visible: true,
-    tooltip: expect.stringContaining('Estado: DRAFT')
+    tooltip: expect.stringContaining('Status: DRAFT')
   })
   expect(formatResult({ kind: 'found', pr: { ...pr, state: 'MERGED', author: { login: 'dependabot[bot]', name: '' } } }, worktree)).toMatchObject({
     text: 'dependabot[bot] - feature',
     visible: true,
-    tooltip: expect.stringContaining('Estado: MERGED')
+    tooltip: expect.stringContaining('Status: MERGED')
   })
 })
 

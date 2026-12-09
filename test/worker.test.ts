@@ -15,6 +15,11 @@ const samplePr = (overrides: Partial<Extract<Result, { kind: 'found' }>['pr']> =
   changedFiles: 2,
   labels: [{ name: 'enhancement', color: 'a2eeef' }],
   baseRefName: 'main',
+  reviewers: [],
+  checks: { passed: 0, failed: 0, pending: 0, total: 0 },
+  commitCount: 1,
+  commentCount: 0,
+  assignees: [],
   ...overrides
 })
 

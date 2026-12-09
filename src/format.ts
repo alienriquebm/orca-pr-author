@@ -17,7 +17,7 @@ export function formatResult(result: Result, worktree: Worktree): Display {
     text: `${displayName} - ${worktree.branch}`,
     tone: 'neutral',
     visible: true,
-    tooltip: `PR #${pr.number}: ${pr.title}\nAutor: ${authorDetail}\nEstado: ${pr.isDraft ? 'DRAFT' : pr.state}\nRama: ${worktree.branch} (${worktree.hostId})\nClic para actualizar`
+    tooltip: `PR #${pr.number}: ${pr.title}\nAuthor: ${authorDetail}\nStatus: ${pr.isDraft ? 'DRAFT' : pr.state}\nBranch: ${worktree.branch} (${worktree.hostId})\nClick to refresh`
   }
 }
 

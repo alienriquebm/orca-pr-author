@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="es">
+<html lang="en">
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -13,6 +13,7 @@
         --card: var(--orca-card, rgba(255, 255, 255, 0.04));
         --card-hover: rgba(255, 255, 255, 0.075);
         --border: var(--orca-border, rgba(255, 255, 255, 0.09));
+        --divider: rgba(255, 255, 255, 0.06);
         --accent: var(--orca-accent, #5b8cff);
         --green: #3fb950;
         --green-bg: rgba(63, 185, 80, 0.14);
@@ -20,11 +21,14 @@
         --red: #f85149;
         --red-bg: rgba(248, 81, 73, 0.14);
         --red-border: rgba(248, 81, 73, 0.32);
+        --amber: #d29922;
+        --amber-bg: rgba(210, 153, 34, 0.15);
+        --amber-border: rgba(210, 153, 34, 0.34);
         --purple: #a371f7;
         --purple-bg: rgba(163, 113, 247, 0.15);
         --purple-border: rgba(163, 113, 247, 0.34);
-        --gray-pill-bg: rgba(142, 149, 163, 0.16);
-        --gray-pill-border: rgba(142, 149, 163, 0.3);
+        --gray-pill-bg: rgba(142, 149, 163, 0.15);
+        --gray-pill-border: rgba(142, 149, 163, 0.28);
         --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
         --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
       }
@@ -36,12 +40,16 @@
         --card: var(--orca-card, #ffffff);
         --card-hover: #f1f3f7;
         --border: var(--orca-border, rgba(15, 23, 42, 0.1));
+        --divider: rgba(15, 23, 42, 0.07);
         --green: #1a7f37;
         --green-bg: rgba(26, 127, 55, 0.1);
         --green-border: rgba(26, 127, 55, 0.25);
         --red: #cf222e;
         --red-bg: rgba(207, 34, 46, 0.1);
         --red-border: rgba(207, 34, 46, 0.25);
+        --amber: #9a6700;
+        --amber-bg: rgba(154, 103, 0, 0.11);
+        --amber-border: rgba(154, 103, 0, 0.28);
         --purple: #8250df;
         --purple-bg: rgba(130, 80, 223, 0.1);
         --purple-border: rgba(130, 80, 223, 0.28);
@@ -65,7 +73,7 @@
       .app {
         display: flex;
         flex-direction: column;
-        gap: 12px;
+        gap: 10px;
       }
 
       .topbar {
@@ -143,6 +151,56 @@
         gap: 6px;
       }
 
+      .divider {
+        height: 1px;
+        background: var(--divider);
+        margin: 0;
+      }
+
+      /* Pills & tones */
+      .pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2.5px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        border: 1px solid transparent;
+        white-space: nowrap;
+      }
+
+      .tone-green {
+        color: var(--green);
+        background: var(--green-bg);
+        border-color: var(--green-border);
+      }
+
+      .tone-red {
+        color: var(--red);
+        background: var(--red-bg);
+        border-color: var(--red-border);
+      }
+
+      .tone-amber {
+        color: var(--amber);
+        background: var(--amber-bg);
+        border-color: var(--amber-border);
+      }
+
+      .tone-purple {
+        color: var(--purple);
+        background: var(--purple-bg);
+        border-color: var(--purple-border);
+      }
+
+      .tone-muted {
+        color: var(--muted);
+        background: var(--gray-pill-bg);
+        border-color: var(--gray-pill-border);
+      }
+
       /* PR Hero */
       .pr-header-row {
         display: flex;
@@ -156,7 +214,7 @@
         display: inline-flex;
         align-items: center;
         gap: 7px;
-        padding: 5px 10px;
+        padding: 4px 10px;
         border-radius: 8px;
         border: 1px solid var(--border);
         background: transparent;
@@ -187,42 +245,6 @@
         opacity: 1;
       }
 
-      .state-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
-        padding: 3px 8px;
-        border-radius: 999px;
-        font-size: 11px;
-        font-weight: 600;
-        letter-spacing: 0.02em;
-        border: 1px solid transparent;
-      }
-
-      .state-open {
-        color: var(--green);
-        background: var(--green-bg);
-        border-color: var(--green-border);
-      }
-
-      .state-merged {
-        color: var(--purple);
-        background: var(--purple-bg);
-        border-color: var(--purple-border);
-      }
-
-      .state-closed {
-        color: var(--red);
-        background: var(--red-bg);
-        border-color: var(--red-border);
-      }
-
-      .state-draft {
-        color: var(--muted);
-        background: var(--gray-pill-bg);
-        border-color: var(--gray-pill-border);
-      }
-
       .pr-title {
         font-size: 13.5px;
         font-weight: 600;
@@ -241,19 +263,27 @@
         color: var(--muted);
       }
 
-      .author-chip {
+      .meta-chip {
         display: inline-flex;
         align-items: center;
         gap: 5px;
       }
 
+      .actions-row {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+      }
+
       .open-btn {
-        width: 100%;
+        flex: 1;
+        min-width: 0;
+        height: 32px;
         display: inline-flex;
         align-items: center;
         justify-content: center;
         gap: 7px;
-        padding: 8px 12px;
+        padding: 0 12px;
         border-radius: 8px;
         border: 1px solid var(--border);
         background: var(--card-hover);
@@ -268,6 +298,67 @@
       .open-btn:hover {
         border-color: var(--accent);
         background: rgba(91, 140, 255, 0.12);
+      }
+
+      .action-square-btn {
+        height: 32px;
+        width: 32px;
+        padding: 0;
+        flex-shrink: 0;
+        border-radius: 8px;
+      }
+
+      /* Merge & Checks */
+      .status-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .status-row-title {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 12px;
+        font-weight: 500;
+        color: var(--fg);
+      }
+
+      .checks-pills {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .bar-track {
+        display: flex;
+        width: 100%;
+        height: 5px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--border);
+        gap: 2px;
+      }
+
+      .bar-green {
+        background: var(--green);
+        height: 100%;
+        transition: width 0.25s ease;
+      }
+
+      .bar-amber {
+        background: var(--amber);
+        height: 100%;
+        transition: width 0.25s ease;
+      }
+
+      .bar-red {
+        background: var(--red);
+        height: 100%;
+        transition: width 0.25s ease;
       }
 
       /* Branch card */
@@ -295,29 +386,20 @@
       }
 
       .branch-base {
-        display: inline-flex;
-        align-items: center;
-        gap: 5px;
         font-size: 11px;
         color: var(--muted);
         font-family: var(--mono);
+        text-transform: none;
+        letter-spacing: 0;
       }
 
-      /* Diff stats card */
-      .diff-numbers {
-        display: flex;
-        align-items: baseline;
-        justify-content: space-between;
-        gap: 10px;
-        flex-wrap: wrap;
-      }
-
+      /* Diff & Activity card */
       .diff-counters {
         display: flex;
         align-items: center;
         gap: 8px;
         font-family: var(--mono);
-        font-size: 14px;
+        font-size: 13.5px;
         font-weight: 700;
       }
 
@@ -338,39 +420,53 @@
       }
 
       .diff-files {
+        font-size: 11px;
+        color: var(--muted);
+        text-transform: none;
+        letter-spacing: 0;
+        font-weight: 500;
+      }
+
+      .activity-strip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        padding-top: 8px;
+        border-top: 1px solid var(--divider);
         font-size: 11.5px;
         color: var(--muted);
       }
 
-      .diff-bar {
-        display: flex;
-        width: 100%;
-        height: 6px;
-        border-radius: 999px;
-        overflow: hidden;
-        background: var(--border);
-        gap: 2px;
-      }
-
-      .diff-bar-add {
-        background: var(--green);
-        height: 100%;
-        transition: width 0.25s ease;
-      }
-
-      .diff-bar-del {
-        background: var(--red);
-        height: 100%;
-        transition: width 0.25s ease;
-      }
-
-      /* Labels */
-      .labels-wrap {
+      /* Reviewers & Assignees */
+      .chips-wrap {
         display: flex;
         flex-wrap: wrap;
         gap: 6px;
       }
 
+      .person-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 500;
+        border: 1px solid var(--border);
+        background: var(--card-hover);
+        color: var(--fg);
+        max-width: 100%;
+      }
+
+      .person-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      /* Labels */
       .label-pill {
         display: inline-flex;
         align-items: center;
@@ -470,9 +566,9 @@
           <span id="topbar-icon"></span>
           <span>Pull Request</span>
         </div>
-        <button id="refresh-btn" class="icon-btn" type="button" title="Actualizar PR">
+        <button id="refresh-btn" class="icon-btn" type="button" title="Refresh PR">
           <span id="refresh-icon"></span>
-          <span>Actualizar</span>
+          <span>Refresh</span>
         </button>
       </div>
       <div id="content" class="app"></div>
@@ -489,7 +585,7 @@
         svg.setAttribute('fill', fill)
         if (fill === 'none') {
           svg.setAttribute('stroke', 'currentColor')
-          svg.setAttribute('stroke-width', '1.8')
+          svg.setAttribute('stroke-width', '1.85')
           svg.setAttribute('stroke-linecap', 'round')
           svg.setAttribute('stroke-linejoin', 'round')
         }
@@ -543,12 +639,37 @@
           { tag: 'rect', x: 9, y: 9, width: 13, height: 13, rx: 2, ry: 2 },
           { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }
         ]),
+        link: (size = 13) => makeSvg('0 0 24 24', size, [
+          { d: 'M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71' },
+          { d: 'M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71' }
+        ]),
         check: (size = 12) => makeSvg('0 0 24 24', size, [
           { d: 'M20 6 9 17l-5-5' }
+        ]),
+        x: (size = 12) => makeSvg('0 0 24 24', size, [
+          { d: 'M18 6 6 18' },
+          { d: 'm6 6 12 12' }
+        ]),
+        clock: (size = 12) => makeSvg('0 0 24 24', size, [
+          { tag: 'circle', cx: 12, cy: 12, r: 10 },
+          { d: 'M12 6v6l4 2' }
+        ]),
+        alert: (size = 12) => makeSvg('0 0 24 24', size, [
+          { d: 'M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z' },
+          { d: 'M12 9v4' },
+          { d: 'M12 17h.01' }
         ]),
         user: (size = 12) => makeSvg('0 0 24 24', size, [
           { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' },
           { tag: 'circle', cx: 12, cy: 7, r: 4 }
+        ]),
+        commit: (size = 12) => makeSvg('0 0 24 24', size, [
+          { tag: 'circle', cx: 12, cy: 12, r: 3 },
+          { d: 'M3 12h6' },
+          { d: 'M15 12h6' }
+        ]),
+        comment: (size = 12) => makeSvg('0 0 24 24', size, [
+          { d: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z' }
         ])
       }
 
@@ -580,6 +701,27 @@
         }
       }
 
+      function formatRelative(iso) {
+        if (!iso) return ''
+        const ms = Date.now() - Date.parse(iso)
+        if (!Number.isFinite(ms) || ms < 0) return ''
+        const mins = Math.floor(ms / 60_000)
+        if (mins < 1) return 'just now'
+        if (mins < 60) return `${mins}m ago`
+        const hours = Math.floor(mins / 60)
+        if (hours < 24) return `${hours}h ago`
+        const days = Math.floor(hours / 24)
+        if (days < 30) return `${days}d ago`
+        const months = Math.floor(days / 30)
+        return `${months}mo ago`
+      }
+
+      function formatPerson(person) {
+        const login = (person?.login || '').replace(/^app\//, '').trim()
+        const name = (person?.name || '').trim()
+        return name || (login ? `@${login}` : '')
+      }
+
       async function openUrl(url) {
         if (!url) return
         try {
@@ -588,9 +730,15 @@
           } else if (window.orca?.host?.call) {
             await window.orca.host.call('shell.openExternal', { url })
           }
-        } catch {
-          // User cancelled or host refused external open.
-        }
+        } catch {}
+      }
+
+      async function copyWithFeedback(text, button, defaultIcon) {
+        try {
+          await navigator.clipboard.writeText(text)
+          button.replaceChildren(ICONS.check(13))
+          setTimeout(() => button.replaceChildren(defaultIcon()), 1400)
+        } catch {}
       }
 
       function el(tag, className, text) {
@@ -600,10 +748,172 @@
         return node
       }
 
+      function makePill(toneClass, iconNode, text) {
+        const pill = el('span', `pill ${toneClass}`)
+        if (iconNode) pill.appendChild(iconNode)
+        pill.appendChild(el('span', '', text))
+        return pill
+      }
+
+      function renderPrHeroCard(pr) {
+        const card = el('div', 'card')
+        const provider = detectProvider(pr.url)
+
+        const topRow = el('div', 'pr-header-row')
+        const prBtn = el('button', 'pr-number-link')
+        prBtn.type = 'button'
+        prBtn.title = `Open PR #${pr.number} in ${provider.name}`
+        prBtn.appendChild(provider.icon())
+        prBtn.appendChild(el('span', '', `#${pr.number}`))
+        const ext = el('span', 'ext-icon')
+        ext.appendChild(ICONS.external(12))
+        prBtn.appendChild(ext)
+        prBtn.addEventListener('click', () => { void openUrl(pr.url) })
+        topRow.appendChild(prBtn)
+
+        const stateTone = pr.isDraft
+          ? 'tone-muted'
+          : pr.state === 'MERGED'
+            ? 'tone-purple'
+            : pr.state === 'CLOSED'
+              ? 'tone-red'
+              : 'tone-green'
+        const stateText = pr.isDraft
+          ? 'Draft'
+          : pr.state === 'MERGED'
+            ? 'Merged'
+            : pr.state === 'CLOSED'
+              ? 'Closed'
+              : 'Open'
+        topRow.appendChild(
+          makePill(stateTone, pr.state === 'MERGED' ? ICONS.merged(12) : ICONS.pr(12), stateText)
+        )
+        card.appendChild(topRow)
+
+        card.appendChild(el('div', 'pr-title', pr.title))
+
+        const authorName = formatPerson(pr.author)
+        const updatedRel = formatRelative(pr.updatedAt)
+        if (authorName || updatedRel) {
+          const meta = el('div', 'pr-meta')
+          if (authorName) {
+            const chip = el('span', 'meta-chip')
+            chip.appendChild(ICONS.user(12))
+            const login = (pr.author?.login || '').replace(/^app\//, '').trim()
+            const full = pr.author?.name?.trim() && login ? `${pr.author.name.trim()} (@${login})` : authorName
+            chip.appendChild(el('span', '', full))
+            meta.appendChild(chip)
+          }
+          if (updatedRel) {
+            const timeChip = el('span', 'meta-chip')
+            timeChip.appendChild(ICONS.clock(11))
+            timeChip.appendChild(el('span', '', updatedRel))
+            timeChip.title = `Updated: ${new Date(pr.updatedAt).toLocaleString()}`
+            meta.appendChild(timeChip)
+          }
+          card.appendChild(meta)
+        }
+
+        const actions = el('div', 'actions-row')
+        const openBtn = el('button', 'open-btn')
+        openBtn.type = 'button'
+        openBtn.appendChild(provider.icon())
+        openBtn.appendChild(el('span', '', `Open in ${provider.name}`))
+        openBtn.appendChild(ICONS.external(12))
+        openBtn.addEventListener('click', () => { void openUrl(pr.url) })
+        actions.appendChild(openBtn)
+
+        const copyUrlBtn = el('button', 'icon-btn action-square-btn')
+        copyUrlBtn.type = 'button'
+        copyUrlBtn.title = 'Copy PR link'
+        copyUrlBtn.appendChild(ICONS.link(13))
+        copyUrlBtn.addEventListener('click', () => { void copyWithFeedback(pr.url, copyUrlBtn, () => ICONS.link(13)) })
+        actions.appendChild(copyUrlBtn)
+
+        card.appendChild(actions)
+        return card
+      }
+
+      function describeMergeStatus(pr) {
+        if (pr.state !== 'OPEN') return null
+        const ms = (pr.mergeStateStatus || '').toUpperCase()
+        const m = (pr.mergeable || '').toUpperCase()
+        if (m === 'CONFLICTING' || ms === 'DIRTY') {
+          return { tone: 'tone-red', icon: ICONS.alert(12), text: 'Conflicts with base' }
+        }
+        if (ms === 'BEHIND') {
+          return { tone: 'tone-amber', icon: ICONS.clock(12), text: 'Behind base branch' }
+        }
+        if (ms === 'UNSTABLE') {
+          return { tone: 'tone-amber', icon: ICONS.alert(12), text: 'Failing checks' }
+        }
+        if (ms === 'BLOCKED') {
+          return { tone: 'tone-amber', icon: ICONS.alert(12), text: 'Merge blocked' }
+        }
+        if (ms === 'DRAFT' || pr.isDraft) {
+          return { tone: 'tone-muted', icon: ICONS.pr(12), text: 'Draft' }
+        }
+        if (ms === 'CLEAN' || ms === 'HAS_HOOKS' || m === 'MERGEABLE') {
+          return { tone: 'tone-green', icon: ICONS.check(12), text: 'Ready to merge' }
+        }
+        return null
+      }
+
+      function renderStatusCard(pr) {
+        const mergeInfo = describeMergeStatus(pr)
+        const checks = pr.checks || { passed: 0, failed: 0, pending: 0, total: 0 }
+        if (!mergeInfo && checks.total === 0) return null
+
+        const card = el('div', 'card')
+        card.appendChild(el('div', 'section-label', 'Status & CI'))
+
+        if (mergeInfo) {
+          const row = el('div', 'status-row')
+          row.appendChild(el('span', 'status-row-title', 'Merge'))
+          row.appendChild(makePill(mergeInfo.tone, mergeInfo.icon, mergeInfo.text))
+          card.appendChild(row)
+        }
+
+        if (mergeInfo && checks.total > 0) {
+          card.appendChild(el('div', 'divider'))
+        }
+
+        if (checks.total > 0) {
+          const row = el('div', 'status-row')
+          row.appendChild(el('span', 'status-row-title', `Checks (${checks.total})`))
+          const pills = el('div', 'checks-pills')
+          if (checks.passed > 0) pills.appendChild(makePill('tone-green', ICONS.check(11), String(checks.passed)))
+          if (checks.failed > 0) pills.appendChild(makePill('tone-red', ICONS.x(11), String(checks.failed)))
+          if (checks.pending > 0) pills.appendChild(makePill('tone-amber', ICONS.clock(11), String(checks.pending)))
+          row.appendChild(pills)
+          card.appendChild(row)
+
+          const bar = el('div', 'bar-track')
+          if (checks.passed > 0) {
+            const seg = el('div', 'bar-green')
+            seg.style.width = `${Math.max((checks.passed / checks.total) * 100, 4)}%`
+            bar.appendChild(seg)
+          }
+          if (checks.pending > 0) {
+            const seg = el('div', 'bar-amber')
+            seg.style.width = `${Math.max((checks.pending / checks.total) * 100, 4)}%`
+            bar.appendChild(seg)
+          }
+          if (checks.failed > 0) {
+            const seg = el('div', 'bar-red')
+            seg.style.width = `${Math.max((checks.failed / checks.total) * 100, 4)}%`
+            bar.appendChild(seg)
+          }
+          card.appendChild(bar)
+        }
+
+        return card
+      }
+
       function renderBranchCard(worktree, baseRefName) {
         const card = el('div', 'card')
         const header = el('div', 'section-label')
-        header.appendChild(el('span', '', 'Rama'))
+        header.appendChild(el('span', '', 'Branch'))
         if (baseRefName) {
           header.appendChild(el('span', 'branch-base', `→ ${baseRefName}`))
         }
@@ -619,15 +929,9 @@
 
         const copyBtn = el('button', 'icon-btn')
         copyBtn.type = 'button'
-        copyBtn.title = 'Copiar rama'
+        copyBtn.title = 'Copy branch'
         copyBtn.appendChild(ICONS.copy(12))
-        copyBtn.addEventListener('click', async () => {
-          try {
-            await navigator.clipboard.writeText(worktree.branch)
-            copyBtn.replaceChildren(ICONS.check(12))
-            setTimeout(() => copyBtn.replaceChildren(ICONS.copy(12)), 1400)
-          } catch {}
-        })
+        copyBtn.addEventListener('click', () => { void copyWithFeedback(worktree.branch, copyBtn, () => ICONS.copy(12)) })
         row.appendChild(copyBtn)
         card.appendChild(row)
         return card
@@ -636,35 +940,117 @@
       function renderDiffCard(pr) {
         const card = el('div', 'card')
         const header = el('div', 'section-label')
-        header.appendChild(el('span', '', 'Cambios'))
-        const filesLabel = pr.changedFiles === 1 ? '1 archivo' : `${pr.changedFiles} archivos`
+        header.appendChild(el('span', '', 'Changes'))
+        const filesLabel = pr.changedFiles === 1 ? '1 file' : `${pr.changedFiles} files`
         header.appendChild(el('span', 'diff-files', filesLabel))
         card.appendChild(header)
 
-        const numbers = el('div', 'diff-numbers')
         const counters = el('div', 'diff-counters')
         counters.appendChild(el('span', 'diff-add', `+${pr.additions.toLocaleString()}`))
         counters.appendChild(el('span', 'diff-del', `-${pr.deletions.toLocaleString()}`))
-        numbers.appendChild(counters)
-        card.appendChild(numbers)
+        card.appendChild(counters)
 
         const total = pr.additions + pr.deletions
-        const bar = el('div', 'diff-bar')
+        const bar = el('div', 'bar-track')
         if (total > 0) {
           const addPct = Math.round((pr.additions / total) * 100)
           const delPct = 100 - addPct
           if (pr.additions > 0) {
-            const addBar = el('div', 'diff-bar-add')
+            const addBar = el('div', 'bar-green')
             addBar.style.width = `${Math.max(addPct, 4)}%`
             bar.appendChild(addBar)
           }
           if (pr.deletions > 0) {
-            const delBar = el('div', 'diff-bar-del')
+            const delBar = el('div', 'bar-red')
             delBar.style.width = `${Math.max(delPct, 4)}%`
             bar.appendChild(delBar)
           }
         }
         card.appendChild(bar)
+
+        const activity = el('div', 'activity-strip')
+        const commitsChip = el('span', 'meta-chip')
+        commitsChip.appendChild(ICONS.commit(12))
+        commitsChip.appendChild(el('span', '', `${pr.commitCount} commit${pr.commitCount === 1 ? '' : 's'}`))
+        activity.appendChild(commitsChip)
+
+        const commentsChip = el('span', 'meta-chip')
+        commentsChip.appendChild(ICONS.comment(12))
+        commentsChip.appendChild(el('span', '', `${pr.commentCount} comment${pr.commentCount === 1 ? '' : 's'}`))
+        activity.appendChild(commentsChip)
+
+        const createdRel = formatRelative(pr.createdAt)
+        if (createdRel) {
+          const createdChip = el('span', 'meta-chip')
+          createdChip.appendChild(ICONS.clock(11))
+          createdChip.appendChild(el('span', '', createdRel))
+          createdChip.title = `Created: ${new Date(pr.createdAt).toLocaleString()}`
+          activity.appendChild(createdChip)
+        }
+
+        card.appendChild(activity)
+        return card
+      }
+
+      function renderReviewsCard(pr) {
+        const card = el('div', 'card')
+        const header = el('div', 'section-label')
+        header.appendChild(el('span', '', 'Reviews'))
+        if (pr.reviewDecision === 'APPROVED') {
+          header.appendChild(makePill('tone-green', ICONS.check(11), 'Approved'))
+        } else if (pr.reviewDecision === 'CHANGES_REQUESTED') {
+          header.appendChild(makePill('tone-red', ICONS.x(11), 'Changes requested'))
+        } else if (pr.reviewDecision === 'REVIEW_REQUIRED') {
+          header.appendChild(makePill('tone-amber', ICONS.clock(11), 'Review required'))
+        }
+        card.appendChild(header)
+
+        const reviewers = pr.reviewers || []
+        if (!reviewers.length) {
+          card.appendChild(el('div', 'empty-text', 'No reviewers assigned'))
+          return card
+        }
+
+        const wrap = el('div', 'chips-wrap')
+        for (const r of reviewers) {
+          const tone = r.state === 'APPROVED'
+            ? 'tone-green'
+            : r.state === 'CHANGES_REQUESTED'
+              ? 'tone-red'
+              : r.state === 'PENDING'
+                ? 'tone-amber'
+                : 'tone-muted'
+          const icon = r.state === 'APPROVED'
+            ? ICONS.check(11)
+            : r.state === 'CHANGES_REQUESTED'
+              ? ICONS.x(11)
+              : r.state === 'PENDING'
+                ? ICONS.clock(11)
+                : ICONS.comment(11)
+          const pill = makePill(tone, icon, formatPerson(r))
+          pill.title = r.state.replace('_', ' ')
+          wrap.appendChild(pill)
+        }
+        card.appendChild(wrap)
+        return card
+      }
+
+      function renderAssigneesCard(assignees) {
+        if (!assignees || !assignees.length) return null
+        const card = el('div', 'card')
+        const header = el('div', 'section-label')
+        header.appendChild(el('span', '', 'Assignees'))
+        header.appendChild(el('span', '', String(assignees.length)))
+        card.appendChild(header)
+
+        const wrap = el('div', 'chips-wrap')
+        for (const person of assignees) {
+          const pill = el('span', 'person-pill')
+          pill.appendChild(ICONS.user(12))
+          pill.appendChild(el('span', 'person-name', formatPerson(person)))
+          wrap.appendChild(pill)
+        }
+        card.appendChild(wrap)
         return card
       }
 
@@ -678,11 +1064,11 @@
         card.appendChild(header)
 
         if (!labels.length) {
-          card.appendChild(el('div', 'empty-text', 'Sin labels asignados'))
+          card.appendChild(el('div', 'empty-text', 'No labels'))
           return card
         }
 
-        const wrap = el('div', 'labels-wrap')
+        const wrap = el('div', 'chips-wrap')
         for (const label of labels) {
           const pill = el('span', 'label-pill')
           if (label.description) pill.title = label.description
@@ -700,67 +1086,6 @@
           wrap.appendChild(pill)
         }
         card.appendChild(wrap)
-        return card
-      }
-
-      function renderPrHeroCard(pr) {
-        const card = el('div', 'card')
-        const provider = detectProvider(pr.url)
-
-        const topRow = el('div', 'pr-header-row')
-        const prBtn = el('button', 'pr-number-link')
-        prBtn.type = 'button'
-        prBtn.title = `Abrir PR #${pr.number} en ${provider.name}`
-        prBtn.appendChild(provider.icon())
-        prBtn.appendChild(el('span', '', `#${pr.number}`))
-        const ext = el('span', 'ext-icon')
-        ext.appendChild(ICONS.external(12))
-        prBtn.appendChild(ext)
-        prBtn.addEventListener('click', () => { void openUrl(pr.url) })
-        topRow.appendChild(prBtn)
-
-        const stateClass = pr.isDraft
-          ? 'state-draft'
-          : pr.state === 'MERGED'
-            ? 'state-merged'
-            : pr.state === 'CLOSED'
-              ? 'state-closed'
-              : 'state-open'
-        const stateText = pr.isDraft
-          ? 'Draft'
-          : pr.state === 'MERGED'
-            ? 'Merged'
-            : pr.state === 'CLOSED'
-              ? 'Closed'
-              : 'Open'
-        const statePill = el('span', `state-pill ${stateClass}`)
-        statePill.appendChild(pr.state === 'MERGED' ? ICONS.merged(12) : ICONS.pr(12))
-        statePill.appendChild(el('span', '', stateText))
-        topRow.appendChild(statePill)
-        card.appendChild(topRow)
-
-        card.appendChild(el('div', 'pr-title', pr.title))
-
-        const login = (pr.author?.login || '').replace(/^app\//, '').trim()
-        const name = (pr.author?.name || '').trim()
-        const authorDisplay = name || (login ? `@${login}` : '')
-        if (authorDisplay) {
-          const meta = el('div', 'pr-meta')
-          const chip = el('span', 'author-chip')
-          chip.appendChild(ICONS.user(12))
-          chip.appendChild(el('span', '', name && login ? `${name} (@${login})` : authorDisplay))
-          meta.appendChild(chip)
-          card.appendChild(meta)
-        }
-
-        const openBtn = el('button', 'open-btn')
-        openBtn.type = 'button'
-        openBtn.appendChild(provider.icon())
-        openBtn.appendChild(el('span', '', `Abrir en ${provider.name}`))
-        openBtn.appendChild(ICONS.external(12))
-        openBtn.addEventListener('click', () => { void openUrl(pr.url) })
-        card.appendChild(openBtn)
-
         return card
       }
 
@@ -786,7 +1111,7 @@
         box.appendChild(el('div', 'state-box-title', title))
         if (description) box.appendChild(el('div', 'state-box-desc', description))
         if (showRetry) {
-          const retry = el('button', 'icon-btn', 'Reintentar')
+          const retry = el('button', 'icon-btn', 'Retry')
           retry.type = 'button'
           retry.addEventListener('click', () => { void triggerRefresh() })
           box.appendChild(retry)
@@ -805,16 +1130,21 @@
           contentEl.appendChild(renderBranchCard(state.worktree, state.pr.baseRefName))
           contentEl.appendChild(renderDiffCard(state.pr))
           contentEl.appendChild(renderLabelsCard(state.pr.labels || []))
+          const assigneesCard = renderAssigneesCard(state.pr.assignees)
+          if (assigneesCard) contentEl.appendChild(assigneesCard)
+          const statusCard = renderStatusCard(state.pr)
+          if (statusCard) contentEl.appendChild(statusCard)
+          contentEl.appendChild(renderReviewsCard(state.pr))
           return
         }
         if (state.status === 'empty') {
           if (state.worktree) contentEl.appendChild(renderBranchCard(state.worktree))
           contentEl.appendChild(
             renderStateBox(
-              'Sin Pull Request',
+              'No Pull Request',
               state.worktree
-                ? `No se encontró un PR asociado a la rama "${state.worktree.branch}".`
-                : 'Selecciona un worktree con rama activa para consultar su PR.',
+                ? `No PR found for branch "${state.worktree.branch}".`
+                : 'Select a worktree with an active branch to inspect its PR.',
               Boolean(state.worktree)
             )
           )
@@ -823,7 +1153,7 @@
         if (state.status === 'error') {
           if (state.worktree) contentEl.appendChild(renderBranchCard(state.worktree))
           contentEl.appendChild(
-            renderStateBox('No se pudo consultar el PR', state.message || 'Error desconocido.')
+            renderStateBox('Could not load PR', state.message || 'Unknown error.')
           )
         }
       }

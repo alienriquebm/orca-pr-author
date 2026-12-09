@@ -13,18 +13,46 @@ export type PrLabel = {
   description?: string
 }
 
+export type PrPerson = {
+  login: string
+  name: string
+}
+
+export type PrReviewer = {
+  login: string
+  name: string
+  state: 'APPROVED' | 'CHANGES_REQUESTED' | 'COMMENTED' | 'PENDING'
+}
+
+export type PrChecksSummary = {
+  passed: number
+  failed: number
+  pending: number
+  total: number
+}
+
 export type PrInfo = {
   number: number
   title: string
   state: 'OPEN' | 'CLOSED' | 'MERGED'
   url: string
   isDraft: boolean
-  author: { login: string; name: string }
+  author: PrPerson
   additions: number
   deletions: number
   changedFiles: number
   labels: PrLabel[]
   baseRefName?: string
+  reviewDecision?: 'APPROVED' | 'CHANGES_REQUESTED' | 'REVIEW_REQUIRED'
+  reviewers: PrReviewer[]
+  mergeable?: 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
+  mergeStateStatus?: string
+  checks: PrChecksSummary
+  createdAt?: string
+  updatedAt?: string
+  commitCount: number
+  commentCount: number
+  assignees: PrPerson[]
 }
 
 export type Result = { kind: 'found'; pr: PrInfo } | { kind: 'none' }

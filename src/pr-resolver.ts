@@ -1,15 +1,26 @@
 import { parseGitUrl, repoArgument } from './git-url'
 import { SshResolver } from './ssh-resolver'
-import type { PrInfo, PrLabel, Result, Run, Worktree } from './types'
+import type { PrChecksSummary, PrInfo, PrLabel, PrPerson, PrReviewer, Result, Run, Worktree } from './types'
 
-export const prFields = 'number,title,state,url,author,isDraft,additions,deletions,changedFiles,labels,baseRefName'
+export const prFields = [
+  'number', 'title', 'state', 'url', 'author', 'isDraft',
+  'additions', 'deletions', 'changedFiles', 'labels', 'baseRefName',
+  'reviewDecision', 'latestReviews', 'reviewRequests',
+  'mergeable', 'mergeStateStatus', 'statusCheckRollup',
+  'createdAt', 'updatedAt', 'commits', 'comments', 'assignees'
+].join(',')
+
+function asRecord(value: unknown): Record<string, unknown> | null {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? Object.fromEntries(Object.entries(value))
+    : null
+}
 
 function parseLabels(value: unknown): PrLabel[] {
   if (!Array.isArray(value)) return []
   return value.flatMap((entry: unknown): PrLabel[] => {
-    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
-    const rec = Object.fromEntries(Object.entries(entry))
-    if (typeof rec.name !== 'string' || !rec.name.trim()) return []
+    const rec = asRecord(entry)
+    if (!rec || typeof rec.name !== 'string' || !rec.name.trim()) return []
     const rawColor = typeof rec.color === 'string' ? rec.color.replace(/^#/, '').trim() : ''
     const color = /^[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : ''
     const description = typeof rec.description === 'string' && rec.description.trim() ? rec.description.trim() : undefined
@@ -17,27 +28,126 @@ function parseLabels(value: unknown): PrLabel[] {
   })
 }
 
+function parsePerson(value: unknown): PrPerson | null {
+  const rec = asRecord(value)
+  if (!rec) return null
+  const login = typeof rec.login === 'string' ? rec.login.trim() : (typeof rec.slug === 'string' ? rec.slug.trim() : '')
+  const name = typeof rec.name === 'string' ? rec.name.trim() : ''
+  if (!login && !name) return null
+  return { login, name }
+}
+
+function parsePeople(value: unknown): PrPerson[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry: unknown): PrPerson[] => {
+    const person = parsePerson(entry)
+    return person ? [person] : []
+  })
+}
+
+function parseReviewers(latestReviews: unknown, reviewRequests: unknown): PrReviewer[] {
+  const byKey = new Map<string, PrReviewer>()
+  if (Array.isArray(latestReviews)) {
+    for (const entry of latestReviews) {
+      const rec = asRecord(entry)
+      const person = parsePerson(rec?.author)
+      if (!rec || !person) continue
+      const rawState = typeof rec.state === 'string' ? rec.state.toUpperCase() : ''
+      if (rawState !== 'APPROVED' && rawState !== 'CHANGES_REQUESTED' && rawState !== 'COMMENTED') continue
+      const key = (person.login || person.name).toLowerCase()
+      byKey.set(key, { ...person, state: rawState })
+    }
+  }
+  if (Array.isArray(reviewRequests)) {
+    for (const entry of reviewRequests) {
+      const person = parsePerson(entry)
+      if (!person) continue
+      const key = (person.login || person.name).toLowerCase()
+      if (!byKey.has(key)) byKey.set(key, { ...person, state: 'PENDING' })
+    }
+  }
+  const order: Record<PrReviewer['state'], number> = {
+    CHANGES_REQUESTED: 0,
+    APPROVED: 1,
+    PENDING: 2,
+    COMMENTED: 3
+  }
+  return [...byKey.values()].sort((a, b) => order[a.state] - order[b.state])
+}
+
+function parseChecks(value: unknown): PrChecksSummary {
+  const summary: PrChecksSummary = { passed: 0, failed: 0, pending: 0, total: 0 }
+  if (!Array.isArray(value)) return summary
+  for (const entry of value) {
+    const rec = asRecord(entry)
+    if (!rec) continue
+    const status = typeof rec.status === 'string' ? rec.status.toUpperCase() : ''
+    const conclusion = typeof rec.conclusion === 'string' ? rec.conclusion.toUpperCase() : ''
+    const state = typeof rec.state === 'string' ? rec.state.toUpperCase() : ''
+    if (status || conclusion) {
+      summary.total++
+      if (status && status !== 'COMPLETED') {
+        summary.pending++
+      } else if (conclusion === 'SUCCESS' || conclusion === 'NEUTRAL' || conclusion === 'SKIPPED') {
+        summary.passed++
+      } else if (conclusion) {
+        summary.failed++
+      } else {
+        summary.pending++
+      }
+    } else if (state) {
+      summary.total++
+      if (state === 'SUCCESS') summary.passed++
+      else if (state === 'PENDING' || state === 'EXPECTED') summary.pending++
+      else summary.failed++
+    }
+  }
+  return summary
+}
+
+function countCollection(value: unknown): number {
+  if (Array.isArray(value)) return value.length
+  const rec = asRecord(value)
+  if (rec && typeof rec.totalCount === 'number' && Number.isInteger(rec.totalCount) && rec.totalCount >= 0) {
+    return rec.totalCount
+  }
+  return nonNegativeInt(value)
+}
+
 function nonNegativeInt(value: unknown): number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
 }
 
+function optionalString(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined
+}
+
 function parsePr(value: unknown): PrInfo {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Respuesta de PR inválida')
-  const record = Object.fromEntries(Object.entries(value))
-  const author = record.author
+  const record = asRecord(value)
+  if (!record) throw new Error('Respuesta de PR inválida')
+  const author = asRecord(record.author)
   if (!Number.isInteger(record.number) || typeof record.title !== 'string' ||
-      !['OPEN', 'CLOSED', 'MERGED'].includes(record.state) || typeof record.url !== 'string' ||
-      typeof record.isDraft !== 'boolean' || !author || typeof author !== 'object' ||
+      !['OPEN', 'CLOSED', 'MERGED'].includes(String(record.state)) || typeof record.url !== 'string' ||
+      typeof record.isDraft !== 'boolean' || !author ||
       (typeof author.login !== 'string' && typeof author.name !== 'string')) {
     throw new Error('Respuesta de PR incompleta')
   }
-  const baseRefName = typeof record.baseRefName === 'string' && record.baseRefName.trim()
-    ? record.baseRefName.trim()
+  const baseRefName = optionalString(record.baseRefName)
+  const rawDecision = optionalString(record.reviewDecision)
+  const reviewDecision = rawDecision === 'APPROVED' || rawDecision === 'CHANGES_REQUESTED' || rawDecision === 'REVIEW_REQUIRED'
+    ? rawDecision
     : undefined
+  const rawMergeable = optionalString(record.mergeable)
+  const mergeable = rawMergeable === 'MERGEABLE' || rawMergeable === 'CONFLICTING' || rawMergeable === 'UNKNOWN'
+    ? rawMergeable
+    : undefined
+  const mergeStateStatus = optionalString(record.mergeStateStatus)
+  const createdAt = optionalString(record.createdAt)
+  const updatedAt = optionalString(record.updatedAt)
   return {
-    number: record.number,
+    number: record.number as number,
     title: record.title,
-    state: record.state,
+    state: record.state as PrInfo['state'],
     url: record.url,
     isDraft: record.isDraft,
     author: { login: typeof author.login === 'string' ? author.login : '', name: typeof author.name === 'string' ? author.name : '' },
@@ -45,7 +155,17 @@ function parsePr(value: unknown): PrInfo {
     deletions: nonNegativeInt(record.deletions),
     changedFiles: nonNegativeInt(record.changedFiles),
     labels: parseLabels(record.labels),
-    ...(baseRefName ? { baseRefName } : {})
+    ...(baseRefName ? { baseRefName } : {}),
+    ...(reviewDecision ? { reviewDecision } : {}),
+    reviewers: parseReviewers(record.latestReviews, record.reviewRequests),
+    ...(mergeable ? { mergeable } : {}),
+    ...(mergeStateStatus ? { mergeStateStatus } : {}),
+    checks: parseChecks(record.statusCheckRollup),
+    ...(createdAt ? { createdAt } : {}),
+    ...(updatedAt ? { updatedAt } : {}),
+    commitCount: countCollection(record.commits),
+    commentCount: countCollection(record.comments),
+    assignees: parsePeople(record.assignees)
   }
 }
 

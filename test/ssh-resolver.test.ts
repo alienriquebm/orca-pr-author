@@ -17,7 +17,12 @@ const pr = {
   additions: 15,
   deletions: 3,
   changedFiles: 2,
-  labels: [{ name: 'backend', color: '0052cc' }]
+  labels: [{ name: 'backend', color: '0052cc' }],
+  reviewers: [],
+  checks: { passed: 0, failed: 0, pending: 0, total: 0 },
+  commitCount: 0,
+  commentCount: 0,
+  assignees: []
 }
 const signal = new AbortController().signal
 

@@ -3,6 +3,35 @@ import { PrResolver } from '../src/pr-resolver'
 import type { Run, Worktree } from '../src/types'
 
 const worktree: Worktree = { id: '1', path: '/repo', hostId: 'local', branch: 'feature' }
+const rawPr = {
+  number: 1,
+  title: 'Title',
+  state: 'OPEN' as const,
+  url: 'https://github.com/a/b/pull/1',
+  isDraft: false,
+  author: { login: 'alice', name: 'Alice' },
+  additions: 42,
+  deletions: 7,
+  changedFiles: 3,
+  labels: [{ name: 'bug', color: 'd73a4a', description: 'Something is broken' }],
+  baseRefName: 'main',
+  reviewDecision: 'APPROVED' as const,
+  latestReviews: [{ author: { login: 'carol', name: 'Carol' }, state: 'APPROVED' }],
+  reviewRequests: [{ login: 'dave', name: 'Dave' }],
+  mergeable: 'MERGEABLE' as const,
+  mergeStateStatus: 'CLEAN',
+  statusCheckRollup: [
+    { status: 'COMPLETED', conclusion: 'SUCCESS' },
+    { status: 'COMPLETED', conclusion: 'FAILURE' },
+    { status: 'IN_PROGRESS', conclusion: '' }
+  ],
+  createdAt: '2026-12-01T10:00:00Z',
+  updatedAt: '2026-12-09T12:00:00Z',
+  commits: [{ oid: '1' }, { oid: '2' }],
+  comments: [{ id: 'c1' }],
+  assignees: [{ login: 'alice', name: 'Alice' }]
+}
+
 const pr = {
   number: 1,
   title: 'Title',
@@ -14,12 +43,25 @@ const pr = {
   deletions: 7,
   changedFiles: 3,
   labels: [{ name: 'bug', color: 'd73a4a', description: 'Something is broken' }],
-  baseRefName: 'main'
+  baseRefName: 'main',
+  reviewDecision: 'APPROVED' as const,
+  reviewers: [
+    { login: 'carol', name: 'Carol', state: 'APPROVED' as const },
+    { login: 'dave', name: 'Dave', state: 'PENDING' as const }
+  ],
+  mergeable: 'MERGEABLE' as const,
+  mergeStateStatus: 'CLEAN',
+  checks: { passed: 1, failed: 1, pending: 1, total: 3 },
+  createdAt: '2026-12-01T10:00:00Z',
+  updatedAt: '2026-12-09T12:00:00Z',
+  commitCount: 2,
+  commentCount: 1,
+  assignees: [{ login: 'alice', name: 'Alice' }]
 }
 const signal = new AbortController().signal
 
 it('resolves a local PR directly', async () => {
-  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify(pr))
+  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify(rawPr))
   expect(await new PrResolver(run).resolve(worktree, signal)).toEqual({ kind: 'found', pr })
   expect(run).toHaveBeenCalledOnce()
 })
@@ -27,7 +69,7 @@ it('resolves a local PR directly', async () => {
 it('falls back to origin and prefers open PRs', async () => {
   const run = vi.fn<Run>().mockRejectedValueOnce(new Error('no upstream'))
     .mockResolvedValueOnce('git@github.com:a/b.git\n')
-    .mockResolvedValueOnce(JSON.stringify([{ ...pr, state: 'CLOSED' }, pr]))
+    .mockResolvedValueOnce(JSON.stringify([{ ...rawPr, state: 'CLOSED' }, rawPr]))
   expect(await new PrResolver(run).resolve(worktree, signal)).toEqual({ kind: 'found', pr })
   expect(run.mock.calls[2][1]).toContain('a/b')
 })
@@ -46,7 +88,7 @@ it('does not silently hide invalid gh output behind a fallback', async () => {
 })
 
 it('resolves a paired environment PR via linkedPrUrl without SSH', async () => {
-  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify(pr))
+  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify(rawPr))
   const remote: Worktree = {
     id: 'remote-1',
     path: '/home/user/wt',
@@ -62,7 +104,7 @@ it('resolves a paired environment PR via linkedPrUrl without SSH', async () => {
 })
 
 it('resolves a paired environment PR via remoteUrl and branch without SSH', async () => {
-  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify([pr]))
+  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify([rawPr]))
   const remote: Worktree = {
     id: 'remote-2',
     path: '/home/user/wt',

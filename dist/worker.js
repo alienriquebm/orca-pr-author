@@ -60,10 +60,10 @@ function formatResult(result, worktree) {
     tone: "neutral",
     visible: true,
     tooltip: `PR #${pr.number}: ${pr.title}
-Autor: ${authorDetail}
-Estado: ${pr.isDraft ? "DRAFT" : pr.state}
-Rama: ${worktree.branch} (${worktree.hostId})
-Clic para actualizar`
+Author: ${authorDetail}
+Status: ${pr.isDraft ? "DRAFT" : pr.state}
+Branch: ${worktree.branch} (${worktree.hostId})
+Click to refresh`
   };
 }
 function formatError(_error) {
@@ -157,37 +157,153 @@ var SshResolver = class {
     const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"];
     if (target.port) args.push("-p", String(target.port));
     if (target.identityFile) args.push("-i", target.identityFile);
-    const script = `export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/bin"; cd -- ${shellQuotePosix(worktree.path)} || exit 1; if command -v gh >/dev/null 2>&1 && result=$(GH_PROMPT_DISABLED=1 gh pr view --json number,title,state,url,author,isDraft,additions,deletions,changedFiles,labels,baseRefName 2>/dev/null); then printf 'GH_JSON:%s\\n' "$result"; else printf 'ORIGIN_URL:'; git config --get remote.origin.url; fi`;
+    const script = `export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/bin"; cd -- ${shellQuotePosix(worktree.path)} || exit 1; if command -v gh >/dev/null 2>&1 && result=$(GH_PROMPT_DISABLED=1 gh pr view --json ${prFields} 2>/dev/null); then printf 'GH_JSON:%s\\n' "$result"; else printf 'ORIGIN_URL:'; git config --get remote.origin.url; fi`;
     args.push(target.destination, "sh", "-c", shellQuotePosix(script));
     return this.run("ssh", args, { signal });
   }
 };
 
 // src/pr-resolver.ts
-var prFields = "number,title,state,url,author,isDraft,additions,deletions,changedFiles,labels,baseRefName";
+var prFields = [
+  "number",
+  "title",
+  "state",
+  "url",
+  "author",
+  "isDraft",
+  "additions",
+  "deletions",
+  "changedFiles",
+  "labels",
+  "baseRefName",
+  "reviewDecision",
+  "latestReviews",
+  "reviewRequests",
+  "mergeable",
+  "mergeStateStatus",
+  "statusCheckRollup",
+  "createdAt",
+  "updatedAt",
+  "commits",
+  "comments",
+  "assignees"
+].join(",");
+function asRecord(value) {
+  return value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
+}
 function parseLabels(value) {
   if (!Array.isArray(value)) return [];
   return value.flatMap((entry) => {
-    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
-    const rec = Object.fromEntries(Object.entries(entry));
-    if (typeof rec.name !== "string" || !rec.name.trim()) return [];
+    const rec = asRecord(entry);
+    if (!rec || typeof rec.name !== "string" || !rec.name.trim()) return [];
     const rawColor = typeof rec.color === "string" ? rec.color.replace(/^#/, "").trim() : "";
     const color = /^[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : "";
     const description = typeof rec.description === "string" && rec.description.trim() ? rec.description.trim() : void 0;
     return [{ name: rec.name.trim(), color, ...description ? { description } : {} }];
   });
 }
+function parsePerson(value) {
+  const rec = asRecord(value);
+  if (!rec) return null;
+  const login = typeof rec.login === "string" ? rec.login.trim() : typeof rec.slug === "string" ? rec.slug.trim() : "";
+  const name = typeof rec.name === "string" ? rec.name.trim() : "";
+  if (!login && !name) return null;
+  return { login, name };
+}
+function parsePeople(value) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    const person = parsePerson(entry);
+    return person ? [person] : [];
+  });
+}
+function parseReviewers(latestReviews, reviewRequests) {
+  const byKey = /* @__PURE__ */ new Map();
+  if (Array.isArray(latestReviews)) {
+    for (const entry of latestReviews) {
+      const rec = asRecord(entry);
+      const person = parsePerson(rec?.author);
+      if (!rec || !person) continue;
+      const rawState = typeof rec.state === "string" ? rec.state.toUpperCase() : "";
+      if (rawState !== "APPROVED" && rawState !== "CHANGES_REQUESTED" && rawState !== "COMMENTED") continue;
+      const key = (person.login || person.name).toLowerCase();
+      byKey.set(key, { ...person, state: rawState });
+    }
+  }
+  if (Array.isArray(reviewRequests)) {
+    for (const entry of reviewRequests) {
+      const person = parsePerson(entry);
+      if (!person) continue;
+      const key = (person.login || person.name).toLowerCase();
+      if (!byKey.has(key)) byKey.set(key, { ...person, state: "PENDING" });
+    }
+  }
+  const order = {
+    CHANGES_REQUESTED: 0,
+    APPROVED: 1,
+    PENDING: 2,
+    COMMENTED: 3
+  };
+  return [...byKey.values()].sort((a, b) => order[a.state] - order[b.state]);
+}
+function parseChecks(value) {
+  const summary = { passed: 0, failed: 0, pending: 0, total: 0 };
+  if (!Array.isArray(value)) return summary;
+  for (const entry of value) {
+    const rec = asRecord(entry);
+    if (!rec) continue;
+    const status = typeof rec.status === "string" ? rec.status.toUpperCase() : "";
+    const conclusion = typeof rec.conclusion === "string" ? rec.conclusion.toUpperCase() : "";
+    const state = typeof rec.state === "string" ? rec.state.toUpperCase() : "";
+    if (status || conclusion) {
+      summary.total++;
+      if (status && status !== "COMPLETED") {
+        summary.pending++;
+      } else if (conclusion === "SUCCESS" || conclusion === "NEUTRAL" || conclusion === "SKIPPED") {
+        summary.passed++;
+      } else if (conclusion) {
+        summary.failed++;
+      } else {
+        summary.pending++;
+      }
+    } else if (state) {
+      summary.total++;
+      if (state === "SUCCESS") summary.passed++;
+      else if (state === "PENDING" || state === "EXPECTED") summary.pending++;
+      else summary.failed++;
+    }
+  }
+  return summary;
+}
+function countCollection(value) {
+  if (Array.isArray(value)) return value.length;
+  const rec = asRecord(value);
+  if (rec && typeof rec.totalCount === "number" && Number.isInteger(rec.totalCount) && rec.totalCount >= 0) {
+    return rec.totalCount;
+  }
+  return nonNegativeInt(value);
+}
 function nonNegativeInt(value) {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
 }
+function optionalString(value) {
+  return typeof value === "string" && value.trim() ? value.trim() : void 0;
+}
 function parsePr(value) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Respuesta de PR inv\xE1lida");
-  const record = Object.fromEntries(Object.entries(value));
-  const author = record.author;
-  if (!Number.isInteger(record.number) || typeof record.title !== "string" || !["OPEN", "CLOSED", "MERGED"].includes(record.state) || typeof record.url !== "string" || typeof record.isDraft !== "boolean" || !author || typeof author !== "object" || typeof author.login !== "string" && typeof author.name !== "string") {
+  const record = asRecord(value);
+  if (!record) throw new Error("Respuesta de PR inv\xE1lida");
+  const author = asRecord(record.author);
+  if (!Number.isInteger(record.number) || typeof record.title !== "string" || !["OPEN", "CLOSED", "MERGED"].includes(String(record.state)) || typeof record.url !== "string" || typeof record.isDraft !== "boolean" || !author || typeof author.login !== "string" && typeof author.name !== "string") {
     throw new Error("Respuesta de PR incompleta");
   }
-  const baseRefName = typeof record.baseRefName === "string" && record.baseRefName.trim() ? record.baseRefName.trim() : void 0;
+  const baseRefName = optionalString(record.baseRefName);
+  const rawDecision = optionalString(record.reviewDecision);
+  const reviewDecision = rawDecision === "APPROVED" || rawDecision === "CHANGES_REQUESTED" || rawDecision === "REVIEW_REQUIRED" ? rawDecision : void 0;
+  const rawMergeable = optionalString(record.mergeable);
+  const mergeable = rawMergeable === "MERGEABLE" || rawMergeable === "CONFLICTING" || rawMergeable === "UNKNOWN" ? rawMergeable : void 0;
+  const mergeStateStatus = optionalString(record.mergeStateStatus);
+  const createdAt = optionalString(record.createdAt);
+  const updatedAt = optionalString(record.updatedAt);
   return {
     number: record.number,
     title: record.title,
@@ -199,7 +315,17 @@ function parsePr(value) {
     deletions: nonNegativeInt(record.deletions),
     changedFiles: nonNegativeInt(record.changedFiles),
     labels: parseLabels(record.labels),
-    ...baseRefName ? { baseRefName } : {}
+    ...baseRefName ? { baseRefName } : {},
+    ...reviewDecision ? { reviewDecision } : {},
+    reviewers: parseReviewers(record.latestReviews, record.reviewRequests),
+    ...mergeable ? { mergeable } : {},
+    ...mergeStateStatus ? { mergeStateStatus } : {},
+    checks: parseChecks(record.statusCheckRollup),
+    ...createdAt ? { createdAt } : {},
+    ...updatedAt ? { updatedAt } : {},
+    commitCount: countCollection(record.commits),
+    commentCount: countCollection(record.comments),
+    assignees: parsePeople(record.assignees)
   };
 }
 var PrResolver = class {
@@ -257,7 +383,7 @@ var PrResolver = class {
 function stripRefsHeads(branch) {
   return typeof branch === "string" ? branch.replace(/^refs\/heads\//, "") : "";
 }
-function asRecord(value) {
+function asRecord2(value) {
   return value && typeof value === "object" && !Array.isArray(value) ? Object.fromEntries(Object.entries(value)) : null;
 }
 function extractLinkedPrUrl(row) {
@@ -285,11 +411,11 @@ function extractRemoteFromWorktree(row) {
 }
 async function listEnvironments(run2, signal) {
   const output = await run2(process.env.ORCA_CLI_COMMAND || "orca", ["host", "list", "--json"], { signal });
-  const parsed = asRecord(JSON.parse(output));
-  const result = asRecord(parsed?.result);
+  const parsed = asRecord2(JSON.parse(output));
+  const result = asRecord2(parsed?.result);
   if (!Array.isArray(result?.hosts)) return [];
   return result.hosts.flatMap((entry) => {
-    const host = asRecord(entry);
+    const host = asRecord2(entry);
     if (host?.kind === "environment" && typeof host.id === "string" && host.id) {
       return [{ id: host.id, name: typeof host.name === "string" ? host.name : host.id }];
     }
@@ -298,13 +424,13 @@ async function listEnvironments(run2, signal) {
 }
 async function resolveRepoRemote(run2, envId, repoId, signal) {
   const output = await run2(process.env.ORCA_CLI_COMMAND || "orca", ["repo", "list", "--environment", envId, "--json"], { signal });
-  const parsed = asRecord(JSON.parse(output));
-  const result = asRecord(parsed?.result);
+  const parsed = asRecord2(JSON.parse(output));
+  const result = asRecord2(parsed?.result);
   if (!Array.isArray(result?.repos)) return void 0;
   for (const entry of result.repos) {
-    const repo = asRecord(entry);
+    const repo = asRecord2(entry);
     if (repo?.id !== repoId) continue;
-    const identity = asRecord(repo.gitRemoteIdentity);
+    const identity = asRecord2(repo.gitRemoteIdentity);
     if (typeof identity?.remoteUrl === "string" && identity.remoteUrl.trim()) {
       return identity.remoteUrl.trim();
     }
@@ -328,11 +454,11 @@ async function readFromEnvironments(context, run2, signal) {
       if (signal.aborted) throw error;
       continue;
     }
-    const parsed = asRecord(JSON.parse(output));
-    const result = asRecord(parsed?.result);
+    const parsed = asRecord2(JSON.parse(output));
+    const result = asRecord2(parsed?.result);
     if (!Array.isArray(result?.worktrees)) continue;
     const rows = result.worktrees.filter((item) => {
-      const rec = asRecord(item);
+      const rec = asRecord2(item);
       return !!rec && typeof rec.id === "string" && typeof rec.path === "string";
     });
     const exact = context.workspaceId ? rows.filter((row2) => row2.id === context.workspaceId) : [];
