@@ -3,7 +3,18 @@ import { formatError, formatLoading, formatResult } from '../src/format'
 import type { PrInfo, Worktree } from '../src/types'
 
 const worktree: Worktree = { id: '1', path: '/repo', hostId: 'local', branch: 'feature' }
-const pr: PrInfo = { number: 12, title: 'Title', state: 'OPEN', url: 'https://github.com/a/b/pull/12', isDraft: false, author: { login: 'app/renovate', name: 'Renovate' } }
+const pr: PrInfo = {
+  number: 12,
+  title: 'Title',
+  state: 'OPEN',
+  url: 'https://github.com/a/b/pull/12',
+  isDraft: false,
+  author: { login: 'app/renovate', name: 'Renovate' },
+  additions: 10,
+  deletions: 4,
+  changedFiles: 2,
+  labels: []
+}
 
 it('formats author name and branch, falling back to login when name is empty', () => {
   expect(formatResult({ kind: 'found', pr: { ...pr, isDraft: true } }, worktree)).toMatchObject({

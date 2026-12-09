@@ -1,0 +1,866 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>PR Details</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --bg: var(--orca-background, #141519);
+        --fg: var(--orca-foreground, #eceef2);
+        --muted: var(--orca-muted-foreground, #8e95a3);
+        --card: var(--orca-card, rgba(255, 255, 255, 0.04));
+        --card-hover: rgba(255, 255, 255, 0.075);
+        --border: var(--orca-border, rgba(255, 255, 255, 0.09));
+        --accent: var(--orca-accent, #5b8cff);
+        --green: #3fb950;
+        --green-bg: rgba(63, 185, 80, 0.14);
+        --green-border: rgba(63, 185, 80, 0.32);
+        --red: #f85149;
+        --red-bg: rgba(248, 81, 73, 0.14);
+        --red-border: rgba(248, 81, 73, 0.32);
+        --purple: #a371f7;
+        --purple-bg: rgba(163, 113, 247, 0.15);
+        --purple-border: rgba(163, 113, 247, 0.34);
+        --gray-pill-bg: rgba(142, 149, 163, 0.16);
+        --gray-pill-border: rgba(142, 149, 163, 0.3);
+        --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+        --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, system-ui, sans-serif;
+      }
+
+      html.light {
+        --bg: var(--orca-background, #f8f9fb);
+        --fg: var(--orca-foreground, #171923);
+        --muted: var(--orca-muted-foreground, #5f687a);
+        --card: var(--orca-card, #ffffff);
+        --card-hover: #f1f3f7;
+        --border: var(--orca-border, rgba(15, 23, 42, 0.1));
+        --green: #1a7f37;
+        --green-bg: rgba(26, 127, 55, 0.1);
+        --green-border: rgba(26, 127, 55, 0.25);
+        --red: #cf222e;
+        --red-bg: rgba(207, 34, 46, 0.1);
+        --red-border: rgba(207, 34, 46, 0.25);
+        --purple: #8250df;
+        --purple-bg: rgba(130, 80, 223, 0.1);
+        --purple-border: rgba(130, 80, 223, 0.28);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      body {
+        margin: 0;
+        padding: 14px;
+        font-family: var(--sans);
+        font-size: 12.5px;
+        line-height: 1.45;
+        color: var(--fg);
+        background: var(--bg);
+        -webkit-font-smoothing: antialiased;
+      }
+
+      .app {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+      }
+
+      .topbar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .topbar-title {
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 8px;
+        border-radius: 7px;
+        border: 1px solid var(--border);
+        background: var(--card);
+        color: var(--muted);
+        font-family: inherit;
+        font-size: 11.5px;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+      }
+
+      .icon-btn:hover {
+        background: var(--card-hover);
+        color: var(--fg);
+      }
+
+      .icon-btn:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+
+      .icon-btn.spinning svg {
+        animation: spin 0.8s linear infinite;
+      }
+
+      @keyframes spin {
+        to { transform: rotate(360deg); }
+      }
+
+      .card {
+        background: var(--card);
+        border: 1px solid var(--border);
+        border-radius: 11px;
+        padding: 12px 13px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .section-label {
+        font-size: 10.5px;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 6px;
+      }
+
+      /* PR Hero */
+      .pr-header-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .pr-number-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        padding: 5px 10px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: transparent;
+        color: var(--fg);
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+      }
+
+      .pr-number-link:hover {
+        background: var(--card-hover);
+        border-color: var(--accent);
+      }
+
+      .pr-number-link:active {
+        transform: translateY(0.5px);
+      }
+
+      .pr-number-link .ext-icon {
+        color: var(--muted);
+        opacity: 0.8;
+      }
+
+      .pr-number-link:hover .ext-icon {
+        color: var(--fg);
+        opacity: 1;
+      }
+
+      .state-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 3px 8px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        border: 1px solid transparent;
+      }
+
+      .state-open {
+        color: var(--green);
+        background: var(--green-bg);
+        border-color: var(--green-border);
+      }
+
+      .state-merged {
+        color: var(--purple);
+        background: var(--purple-bg);
+        border-color: var(--purple-border);
+      }
+
+      .state-closed {
+        color: var(--red);
+        background: var(--red-bg);
+        border-color: var(--red-border);
+      }
+
+      .state-draft {
+        color: var(--muted);
+        background: var(--gray-pill-bg);
+        border-color: var(--gray-pill-border);
+      }
+
+      .pr-title {
+        font-size: 13.5px;
+        font-weight: 600;
+        line-height: 1.35;
+        color: var(--fg);
+        word-break: break-word;
+      }
+
+      .pr-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .author-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .open-btn {
+        width: 100%;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        padding: 8px 12px;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--card-hover);
+        color: var(--fg);
+        font-family: inherit;
+        font-size: 12px;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .open-btn:hover {
+        border-color: var(--accent);
+        background: rgba(91, 140, 255, 0.12);
+      }
+
+      /* Branch card */
+      .branch-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+      }
+
+      .branch-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-family: var(--mono);
+        font-size: 12px;
+        color: var(--fg);
+      }
+
+      .branch-name {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .branch-base {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        font-size: 11px;
+        color: var(--muted);
+        font-family: var(--mono);
+      }
+
+      /* Diff stats card */
+      .diff-numbers {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .diff-counters {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-family: var(--mono);
+        font-size: 14px;
+        font-weight: 700;
+      }
+
+      .diff-add {
+        color: var(--green);
+        background: var(--green-bg);
+        border: 1px solid var(--green-border);
+        padding: 2px 8px;
+        border-radius: 6px;
+      }
+
+      .diff-del {
+        color: var(--red);
+        background: var(--red-bg);
+        border: 1px solid var(--red-border);
+        padding: 2px 8px;
+        border-radius: 6px;
+      }
+
+      .diff-files {
+        font-size: 11.5px;
+        color: var(--muted);
+      }
+
+      .diff-bar {
+        display: flex;
+        width: 100%;
+        height: 6px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--border);
+        gap: 2px;
+      }
+
+      .diff-bar-add {
+        background: var(--green);
+        height: 100%;
+        transition: width 0.25s ease;
+      }
+
+      .diff-bar-del {
+        background: var(--red);
+        height: 100%;
+        transition: width 0.25s ease;
+      }
+
+      /* Labels */
+      .labels-wrap {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+      }
+
+      .label-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        font-size: 11.5px;
+        font-weight: 500;
+        border: 1px solid var(--border);
+        background: var(--card-hover);
+        color: var(--fg);
+        max-width: 100%;
+      }
+
+      .label-dot {
+        width: 7px;
+        height: 7px;
+        border-radius: 50%;
+        flex-shrink: 0;
+      }
+
+      .label-text {
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .empty-text {
+        font-size: 12px;
+        color: var(--muted);
+      }
+
+      /* Empty / Error / Loading states */
+      .state-box {
+        background: var(--card);
+        border: 1px dashed var(--border);
+        border-radius: 11px;
+        padding: 20px 14px;
+        text-align: center;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .state-box-icon {
+        width: 34px;
+        height: 34px;
+        border-radius: 9px;
+        background: var(--card-hover);
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        color: var(--muted);
+      }
+
+      .state-box-title {
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--fg);
+      }
+
+      .state-box-desc {
+        font-size: 12px;
+        color: var(--muted);
+        max-width: 260px;
+        word-break: break-word;
+      }
+
+      .skeleton {
+        height: 14px;
+        border-radius: 6px;
+        background: linear-gradient(
+          90deg,
+          var(--border) 25%,
+          var(--card-hover) 50%,
+          var(--border) 75%
+        );
+        background-size: 200% 100%;
+        animation: shimmer 1.2s infinite;
+      }
+
+      @keyframes shimmer {
+        0% { background-position: 200% 0; }
+        100% { background-position: -200% 0; }
+      }
+
+      svg {
+        flex-shrink: 0;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="app">
+      <div class="topbar">
+        <div class="topbar-title">
+          <span id="topbar-icon"></span>
+          <span>Pull Request</span>
+        </div>
+        <button id="refresh-btn" class="icon-btn" type="button" title="Actualizar PR">
+          <span id="refresh-icon"></span>
+          <span>Actualizar</span>
+        </button>
+      </div>
+      <div id="content" class="app"></div>
+    </div>
+
+    <script>
+      const SVG_NS = 'http://www.w3.org/2000/svg'
+
+      function makeSvg(viewBox, size, paths, fill = 'none') {
+        const svg = document.createElementNS(SVG_NS, 'svg')
+        svg.setAttribute('viewBox', viewBox)
+        svg.setAttribute('width', String(size))
+        svg.setAttribute('height', String(size))
+        svg.setAttribute('fill', fill)
+        if (fill === 'none') {
+          svg.setAttribute('stroke', 'currentColor')
+          svg.setAttribute('stroke-width', '1.8')
+          svg.setAttribute('stroke-linecap', 'round')
+          svg.setAttribute('stroke-linejoin', 'round')
+        }
+        for (const def of paths) {
+          const el = document.createElementNS(SVG_NS, def.tag || 'path')
+          for (const [k, v] of Object.entries(def)) {
+            if (k !== 'tag') el.setAttribute(k, String(v))
+          }
+          svg.appendChild(el)
+        }
+        return svg
+      }
+
+      const ICONS = {
+        github: (size = 15) => makeSvg('0 0 24 24', size, [
+          { d: 'M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.69-3.88-1.54-3.88-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.1 11.1 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.26 5.68.41.36.78 1.06.78 2.14 0 1.55-.01 2.79-.01 3.17 0 .31.21.68.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z' }
+        ], 'currentColor'),
+        gitlab: (size = 15) => makeSvg('0 0 24 24', size, [
+          { d: 'M22.65 14.39 12 22.13 1.35 14.39a.84.84 0 0 1-.3-.94l1.22-3.78 2.44-7.51A.42.42 0 0 1 5.5 2.16l2.44 7.51h8.12l2.44-7.51a.42.42 0 0 1 .79 0l2.44 7.51 1.22 3.78a.84.84 0 0 1-.3.94Z' }
+        ], 'currentColor'),
+        bitbucket: (size = 15) => makeSvg('0 0 24 24', size, [
+          { d: 'M2.65 3A.65.65 0 0 0 2 3.76l2.73 16.59a.88.88 0 0 0 .86.74h13.05a.65.65 0 0 0 .65-.55L22 3.76a.65.65 0 0 0-.65-.76H2.65Zm11.73 12.14H9.65L8.4 8.86h7.22l-1.24 6.28Z' }
+        ], 'currentColor'),
+        pr: (size = 14) => makeSvg('0 0 24 24', size, [
+          { tag: 'circle', cx: 18, cy: 18, r: 3 },
+          { tag: 'circle', cx: 6, cy: 6, r: 3 },
+          { d: 'M13 6h3a2 2 0 0 1 2 2v7' },
+          { d: 'M6 9v12' }
+        ]),
+        merged: (size = 13) => makeSvg('0 0 24 24', size, [
+          { tag: 'circle', cx: 18, cy: 18, r: 3 },
+          { tag: 'circle', cx: 6, cy: 6, r: 3 },
+          { d: 'M6 21V9a9 9 0 0 0 9 9' }
+        ]),
+        branch: (size = 14) => makeSvg('0 0 24 24', size, [
+          { tag: 'line', x1: 6, y1: 3, x2: 6, y2: 15 },
+          { tag: 'circle', cx: 18, cy: 6, r: 3 },
+          { tag: 'circle', cx: 6, cy: 18, r: 3 },
+          { d: 'M18 9a9 9 0 0 1-9 9' }
+        ]),
+        external: (size = 13) => makeSvg('0 0 24 24', size, [
+          { d: 'M15 3h6v6' },
+          { d: 'M10 14 21 3' },
+          { d: 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6' }
+        ]),
+        refresh: (size = 13) => makeSvg('0 0 24 24', size, [
+          { d: 'M21 12a9 9 0 1 1-2.64-6.36' },
+          { d: 'M21 3v6h-6' }
+        ]),
+        copy: (size = 12) => makeSvg('0 0 24 24', size, [
+          { tag: 'rect', x: 9, y: 9, width: 13, height: 13, rx: 2, ry: 2 },
+          { d: 'M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1' }
+        ]),
+        check: (size = 12) => makeSvg('0 0 24 24', size, [
+          { d: 'M20 6 9 17l-5-5' }
+        ]),
+        user: (size = 12) => makeSvg('0 0 24 24', size, [
+          { d: 'M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2' },
+          { tag: 'circle', cx: 12, cy: 7, r: 4 }
+        ])
+      }
+
+      document.getElementById('topbar-icon').appendChild(ICONS.pr(14))
+      document.getElementById('refresh-icon').appendChild(ICONS.refresh(13))
+
+      const contentEl = document.getElementById('content')
+      const refreshBtn = document.getElementById('refresh-btn')
+      let busy = false
+
+      function detectProvider(url) {
+        try {
+          const host = new URL(url).hostname.toLowerCase()
+          if (host.includes('github')) return { name: 'GitHub', icon: () => ICONS.github(15) }
+          if (host.includes('gitlab')) return { name: 'GitLab', icon: () => ICONS.gitlab(15) }
+          if (host.includes('bitbucket')) return { name: 'Bitbucket', icon: () => ICONS.bitbucket(15) }
+          return { name: host, icon: () => ICONS.pr(15) }
+        } catch {
+          return { name: 'PR', icon: () => ICONS.pr(15) }
+        }
+      }
+
+      function hexToRgb(hex) {
+        if (!hex || !/^[0-9a-f]{6}$/i.test(hex)) return null
+        return {
+          r: parseInt(hex.slice(0, 2), 16),
+          g: parseInt(hex.slice(2, 4), 16),
+          b: parseInt(hex.slice(4, 6), 16)
+        }
+      }
+
+      async function openUrl(url) {
+        if (!url) return
+        try {
+          if (window.orca?.shell?.openExternal) {
+            await window.orca.shell.openExternal(url)
+          } else if (window.orca?.host?.call) {
+            await window.orca.host.call('shell.openExternal', { url })
+          }
+        } catch {
+          // User cancelled or host refused external open.
+        }
+      }
+
+      function el(tag, className, text) {
+        const node = document.createElement(tag)
+        if (className) node.className = className
+        if (text !== undefined) node.textContent = text
+        return node
+      }
+
+      function renderBranchCard(worktree, baseRefName) {
+        const card = el('div', 'card')
+        const header = el('div', 'section-label')
+        header.appendChild(el('span', '', 'Rama'))
+        if (baseRefName) {
+          header.appendChild(el('span', 'branch-base', `→ ${baseRefName}`))
+        }
+        card.appendChild(header)
+
+        const row = el('div', 'branch-row')
+        const pill = el('div', 'branch-pill')
+        pill.appendChild(ICONS.branch(14))
+        const nameSpan = el('span', 'branch-name', worktree.branch)
+        nameSpan.title = worktree.branch
+        pill.appendChild(nameSpan)
+        row.appendChild(pill)
+
+        const copyBtn = el('button', 'icon-btn')
+        copyBtn.type = 'button'
+        copyBtn.title = 'Copiar rama'
+        copyBtn.appendChild(ICONS.copy(12))
+        copyBtn.addEventListener('click', async () => {
+          try {
+            await navigator.clipboard.writeText(worktree.branch)
+            copyBtn.replaceChildren(ICONS.check(12))
+            setTimeout(() => copyBtn.replaceChildren(ICONS.copy(12)), 1400)
+          } catch {}
+        })
+        row.appendChild(copyBtn)
+        card.appendChild(row)
+        return card
+      }
+
+      function renderDiffCard(pr) {
+        const card = el('div', 'card')
+        const header = el('div', 'section-label')
+        header.appendChild(el('span', '', 'Cambios'))
+        const filesLabel = pr.changedFiles === 1 ? '1 archivo' : `${pr.changedFiles} archivos`
+        header.appendChild(el('span', 'diff-files', filesLabel))
+        card.appendChild(header)
+
+        const numbers = el('div', 'diff-numbers')
+        const counters = el('div', 'diff-counters')
+        counters.appendChild(el('span', 'diff-add', `+${pr.additions.toLocaleString()}`))
+        counters.appendChild(el('span', 'diff-del', `-${pr.deletions.toLocaleString()}`))
+        numbers.appendChild(counters)
+        card.appendChild(numbers)
+
+        const total = pr.additions + pr.deletions
+        const bar = el('div', 'diff-bar')
+        if (total > 0) {
+          const addPct = Math.round((pr.additions / total) * 100)
+          const delPct = 100 - addPct
+          if (pr.additions > 0) {
+            const addBar = el('div', 'diff-bar-add')
+            addBar.style.width = `${Math.max(addPct, 4)}%`
+            bar.appendChild(addBar)
+          }
+          if (pr.deletions > 0) {
+            const delBar = el('div', 'diff-bar-del')
+            delBar.style.width = `${Math.max(delPct, 4)}%`
+            bar.appendChild(delBar)
+          }
+        }
+        card.appendChild(bar)
+        return card
+      }
+
+      function renderLabelsCard(labels) {
+        const card = el('div', 'card')
+        const header = el('div', 'section-label')
+        header.appendChild(el('span', '', 'Labels'))
+        if (labels.length > 0) {
+          header.appendChild(el('span', '', String(labels.length)))
+        }
+        card.appendChild(header)
+
+        if (!labels.length) {
+          card.appendChild(el('div', 'empty-text', 'Sin labels asignados'))
+          return card
+        }
+
+        const wrap = el('div', 'labels-wrap')
+        for (const label of labels) {
+          const pill = el('span', 'label-pill')
+          if (label.description) pill.title = label.description
+          const rgb = hexToRgb(label.color)
+          const dot = el('span', 'label-dot')
+          if (rgb) {
+            dot.style.background = `#${label.color}`
+            pill.style.background = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.16)`
+            pill.style.borderColor = `rgba(${rgb.r}, ${rgb.g}, ${rgb.b}, 0.42)`
+          } else {
+            dot.style.background = 'var(--muted)'
+          }
+          pill.appendChild(dot)
+          pill.appendChild(el('span', 'label-text', label.name))
+          wrap.appendChild(pill)
+        }
+        card.appendChild(wrap)
+        return card
+      }
+
+      function renderPrHeroCard(pr) {
+        const card = el('div', 'card')
+        const provider = detectProvider(pr.url)
+
+        const topRow = el('div', 'pr-header-row')
+        const prBtn = el('button', 'pr-number-link')
+        prBtn.type = 'button'
+        prBtn.title = `Abrir PR #${pr.number} en ${provider.name}`
+        prBtn.appendChild(provider.icon())
+        prBtn.appendChild(el('span', '', `#${pr.number}`))
+        const ext = el('span', 'ext-icon')
+        ext.appendChild(ICONS.external(12))
+        prBtn.appendChild(ext)
+        prBtn.addEventListener('click', () => { void openUrl(pr.url) })
+        topRow.appendChild(prBtn)
+
+        const stateClass = pr.isDraft
+          ? 'state-draft'
+          : pr.state === 'MERGED'
+            ? 'state-merged'
+            : pr.state === 'CLOSED'
+              ? 'state-closed'
+              : 'state-open'
+        const stateText = pr.isDraft
+          ? 'Draft'
+          : pr.state === 'MERGED'
+            ? 'Merged'
+            : pr.state === 'CLOSED'
+              ? 'Closed'
+              : 'Open'
+        const statePill = el('span', `state-pill ${stateClass}`)
+        statePill.appendChild(pr.state === 'MERGED' ? ICONS.merged(12) : ICONS.pr(12))
+        statePill.appendChild(el('span', '', stateText))
+        topRow.appendChild(statePill)
+        card.appendChild(topRow)
+
+        card.appendChild(el('div', 'pr-title', pr.title))
+
+        const login = (pr.author?.login || '').replace(/^app\//, '').trim()
+        const name = (pr.author?.name || '').trim()
+        const authorDisplay = name || (login ? `@${login}` : '')
+        if (authorDisplay) {
+          const meta = el('div', 'pr-meta')
+          const chip = el('span', 'author-chip')
+          chip.appendChild(ICONS.user(12))
+          chip.appendChild(el('span', '', name && login ? `${name} (@${login})` : authorDisplay))
+          meta.appendChild(chip)
+          card.appendChild(meta)
+        }
+
+        const openBtn = el('button', 'open-btn')
+        openBtn.type = 'button'
+        openBtn.appendChild(provider.icon())
+        openBtn.appendChild(el('span', '', `Abrir en ${provider.name}`))
+        openBtn.appendChild(ICONS.external(12))
+        openBtn.addEventListener('click', () => { void openUrl(pr.url) })
+        card.appendChild(openBtn)
+
+        return card
+      }
+
+      function renderLoading(worktree) {
+        contentEl.replaceChildren()
+        if (worktree) contentEl.appendChild(renderBranchCard(worktree))
+        const card = el('div', 'card')
+        const s1 = el('div', 'skeleton')
+        s1.style.width = '45%'
+        const s2 = el('div', 'skeleton')
+        s2.style.width = '88%'
+        const s3 = el('div', 'skeleton')
+        s3.style.width = '65%'
+        card.append(s1, s2, s3)
+        contentEl.appendChild(card)
+      }
+
+      function renderStateBox(title, description, showRetry = true) {
+        const box = el('div', 'state-box')
+        const iconWrap = el('div', 'state-box-icon')
+        iconWrap.appendChild(ICONS.pr(16))
+        box.appendChild(iconWrap)
+        box.appendChild(el('div', 'state-box-title', title))
+        if (description) box.appendChild(el('div', 'state-box-desc', description))
+        if (showRetry) {
+          const retry = el('button', 'icon-btn', 'Reintentar')
+          retry.type = 'button'
+          retry.addEventListener('click', () => { void triggerRefresh() })
+          box.appendChild(retry)
+        }
+        return box
+      }
+
+      function render(state) {
+        contentEl.replaceChildren()
+        if (!state || state.status === 'loading') {
+          renderLoading(state?.worktree)
+          return
+        }
+        if (state.status === 'found') {
+          contentEl.appendChild(renderPrHeroCard(state.pr))
+          contentEl.appendChild(renderBranchCard(state.worktree, state.pr.baseRefName))
+          contentEl.appendChild(renderDiffCard(state.pr))
+          contentEl.appendChild(renderLabelsCard(state.pr.labels || []))
+          return
+        }
+        if (state.status === 'empty') {
+          if (state.worktree) contentEl.appendChild(renderBranchCard(state.worktree))
+          contentEl.appendChild(
+            renderStateBox(
+              'Sin Pull Request',
+              state.worktree
+                ? `No se encontró un PR asociado a la rama "${state.worktree.branch}".`
+                : 'Selecciona un worktree con rama activa para consultar su PR.',
+              Boolean(state.worktree)
+            )
+          )
+          return
+        }
+        if (state.status === 'error') {
+          if (state.worktree) contentEl.appendChild(renderBranchCard(state.worktree))
+          contentEl.appendChild(
+            renderStateBox('No se pudo consultar el PR', state.message || 'Error desconocido.')
+          )
+        }
+      }
+
+      async function triggerRefresh() {
+        if (busy) return
+        busy = true
+        refreshBtn.disabled = true
+        refreshBtn.classList.add('spinning')
+        try {
+          const state = await window.orca.plugin.request('pr.refresh')
+          render(state)
+        } catch (error) {
+          render({ status: 'error', worktree: null, message: error?.message || String(error) })
+        } finally {
+          busy = false
+          refreshBtn.disabled = false
+          refreshBtn.classList.remove('spinning')
+        }
+      }
+
+      refreshBtn.addEventListener('click', () => { void triggerRefresh() })
+
+      async function init() {
+        render({ status: 'loading' })
+        window.orca.plugin.on('pr.updated', (state) => {
+          render(state)
+        })
+        try {
+          const state = await window.orca.plugin.request('pr.get')
+          render(state)
+        } catch (error) {
+          render({ status: 'error', worktree: null, message: error?.message || String(error) })
+        }
+      }
+
+      void init()
+    </script>
+  </body>
+</html>

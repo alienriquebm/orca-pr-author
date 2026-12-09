@@ -1,11 +1,18 @@
 import type { OrcaWorkerApi } from 'orca/worker'
+import './protocol'
 import { Cache, cacheKey } from './cache'
 import { run } from './exec-utils'
 import { formatError, formatResult, HIDDEN } from './format'
 import type { Display } from './format'
 import { PrResolver } from './pr-resolver'
-import type { Result, Worktree } from './types'
+import type { PanelState, Result, Worktree } from './types'
 import { readWorktree } from './worktree-context'
+
+function toPanelState(result: Result, worktree: Worktree): PanelState {
+  return result.kind === 'found'
+    ? { status: 'found', worktree, pr: result.pr }
+    : { status: 'empty', worktree }
+}
 
 export class Controller {
   private readonly cache = new Cache()
@@ -14,13 +21,24 @@ export class Controller {
   private updates: Promise<void> = Promise.resolve()
   private activeKey?: string
   private initialized = false
+  private state: PanelState = { status: 'loading' }
 
   constructor(
     private readonly read: (signal: AbortSignal) => Promise<Worktree | null>,
     private readonly resolve: (worktree: Worktree, signal: AbortSignal) => Promise<Result>,
     private readonly update: (display: Display) => Promise<void>,
-    private readonly log: (message: string) => void
+    private readonly log: (message: string) => void,
+    private readonly onState?: (state: PanelState) => void
   ) {}
+
+  getState(): PanelState {
+    return this.state
+  }
+
+  private setState(state: PanelState): void {
+    this.state = state
+    this.onState?.(state)
+  }
 
   private publish(seq: number, display: Display): Promise<void> {
     this.updates = this.updates.then(async () => {
@@ -38,11 +56,13 @@ export class Controller {
       this.initialized = true
       await this.publish(seq, HIDDEN)
     }
+    let worktree: Worktree | null = null
     try {
-      const worktree = await this.read(signal)
+      worktree = await this.read(signal)
       if (seq !== this.seq) return
       if (!worktree) {
         this.activeKey = undefined
+        this.setState({ status: 'empty', worktree: null })
         await this.publish(seq, HIDDEN)
         return
       }
@@ -53,22 +73,29 @@ export class Controller {
       if (cached) {
         const display = formatResult(cached.value, worktree)
         this.activeKey = display.visible ? key : undefined
+        this.setState(toPanelState(cached.value, worktree))
         await this.publish(seq, display)
         if (!cached.isStale || seq !== this.seq) return
-      } else if (changedWorktree && this.activeKey !== undefined) {
-        this.activeKey = undefined
-        await this.publish(seq, HIDDEN)
+      } else if (changedWorktree) {
+        this.setState({ status: 'loading', worktree })
+        if (this.activeKey !== undefined) {
+          this.activeKey = undefined
+          await this.publish(seq, HIDDEN)
+        }
       }
       const result = await this.resolve(worktree, signal)
       if (seq !== this.seq) return
       this.cache.set(key, result)
       const display = formatResult(result, worktree)
       this.activeKey = display.visible ? key : undefined
+      this.setState(toPanelState(result, worktree))
       await this.publish(seq, display)
     } catch (error) {
       if (seq !== this.seq || signal.aborted) return
-      this.log(`PR lookup: ${error instanceof Error ? error.message : String(error)}`)
+      const message = error instanceof Error ? error.message : String(error)
+      this.log(`PR lookup: ${message}`)
       this.activeKey = undefined
+      this.setState({ status: 'error', worktree, message })
       await this.publish(seq, formatError(error))
     }
   }
@@ -87,8 +114,14 @@ export default function activate(orca: OrcaWorkerApi): void {
     signal => readWorktree(orca, run, signal),
     (worktree, signal) => resolver.resolve(worktree, signal),
     async display => { await orca.host.call('statusBar.update', { id: 'pr-author-status', ...display }) },
-    message => orca.log(message)
+    message => orca.log(message),
+    state => { orca.panels.post('pr.updated', state) }
   )
+  const getHandler = orca.panels.handle('pr.get', () => controller.getState())
+  const refreshHandler = orca.panels.handle('pr.refresh', async () => {
+    await controller.refresh(true)
+    return controller.getState()
+  })
   const command = orca.commands.register('pr-author.refresh', () => { void controller.refresh(true) })
   const subscription = orca.events.on('workspace.changed', () => { void controller.refresh() })
   const timer = setInterval(() => { void controller.refresh() }, 120_000)
@@ -98,6 +131,8 @@ export default function activate(orca: OrcaWorkerApi): void {
     clearInterval(timer)
     subscription.dispose()
     command.dispose()
+    getHandler.dispose()
+    refreshHandler.dispose()
   }
 }
 

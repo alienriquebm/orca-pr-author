@@ -3,7 +3,19 @@ import { PrResolver } from '../src/pr-resolver'
 import type { Run, Worktree } from '../src/types'
 
 const worktree: Worktree = { id: '1', path: '/repo', hostId: 'local', branch: 'feature' }
-const pr = { number: 1, title: 'Title', state: 'OPEN', url: 'https://github.com/a/b/pull/1', isDraft: false, author: { login: 'alice', name: 'Alice' } }
+const pr = {
+  number: 1,
+  title: 'Title',
+  state: 'OPEN' as const,
+  url: 'https://github.com/a/b/pull/1',
+  isDraft: false,
+  author: { login: 'alice', name: 'Alice' },
+  additions: 42,
+  deletions: 7,
+  changedFiles: 3,
+  labels: [{ name: 'bug', color: 'd73a4a', description: 'Something is broken' }],
+  baseRefName: 'main'
+}
 const signal = new AbortController().signal
 
 it('resolves a local PR directly', async () => {

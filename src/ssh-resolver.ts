@@ -69,7 +69,7 @@ export class SshResolver {
     const args = ['-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5']
     if (target.port) args.push('-p', String(target.port))
     if (target.identityFile) args.push('-i', target.identityFile)
-    const script = `export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/bin"; cd -- ${shellQuotePosix(worktree.path)} || exit 1; if command -v gh >/dev/null 2>&1 && result=$(GH_PROMPT_DISABLED=1 gh pr view --json number,title,state,url,author,isDraft 2>/dev/null); then printf 'GH_JSON:%s\\n' "$result"; else printf 'ORIGIN_URL:'; git config --get remote.origin.url; fi`
+    const script = `export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/bin"; cd -- ${shellQuotePosix(worktree.path)} || exit 1; if command -v gh >/dev/null 2>&1 && result=$(GH_PROMPT_DISABLED=1 gh pr view --json number,title,state,url,author,isDraft,additions,deletions,changedFiles,labels,baseRefName 2>/dev/null); then printf 'GH_JSON:%s\\n' "$result"; else printf 'ORIGIN_URL:'; git config --get remote.origin.url; fi`
     args.push(target.destination, 'sh', '-c', shellQuotePosix(script))
     return this.run('ssh', args, { signal })
   }

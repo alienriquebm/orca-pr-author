@@ -157,14 +157,29 @@ var SshResolver = class {
     const args = ["-o", "BatchMode=yes", "-o", "ConnectTimeout=5"];
     if (target.port) args.push("-p", String(target.port));
     if (target.identityFile) args.push("-i", target.identityFile);
-    const script = `export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/bin"; cd -- ${shellQuotePosix(worktree.path)} || exit 1; if command -v gh >/dev/null 2>&1 && result=$(GH_PROMPT_DISABLED=1 gh pr view --json number,title,state,url,author,isDraft 2>/dev/null); then printf 'GH_JSON:%s\\n' "$result"; else printf 'ORIGIN_URL:'; git config --get remote.origin.url; fi`;
+    const script = `export PATH="$PATH:/usr/local/bin:/opt/homebrew/bin:$HOME/.local/bin:$HOME/bin"; cd -- ${shellQuotePosix(worktree.path)} || exit 1; if command -v gh >/dev/null 2>&1 && result=$(GH_PROMPT_DISABLED=1 gh pr view --json number,title,state,url,author,isDraft,additions,deletions,changedFiles,labels,baseRefName 2>/dev/null); then printf 'GH_JSON:%s\\n' "$result"; else printf 'ORIGIN_URL:'; git config --get remote.origin.url; fi`;
     args.push(target.destination, "sh", "-c", shellQuotePosix(script));
     return this.run("ssh", args, { signal });
   }
 };
 
 // src/pr-resolver.ts
-var fields = "number,title,state,url,author,isDraft";
+var prFields = "number,title,state,url,author,isDraft,additions,deletions,changedFiles,labels,baseRefName";
+function parseLabels(value) {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object" || Array.isArray(entry)) return [];
+    const rec = Object.fromEntries(Object.entries(entry));
+    if (typeof rec.name !== "string" || !rec.name.trim()) return [];
+    const rawColor = typeof rec.color === "string" ? rec.color.replace(/^#/, "").trim() : "";
+    const color = /^[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : "";
+    const description = typeof rec.description === "string" && rec.description.trim() ? rec.description.trim() : void 0;
+    return [{ name: rec.name.trim(), color, ...description ? { description } : {} }];
+  });
+}
+function nonNegativeInt(value) {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 ? value : 0;
+}
 function parsePr(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) throw new Error("Respuesta de PR inv\xE1lida");
   const record = Object.fromEntries(Object.entries(value));
@@ -172,13 +187,19 @@ function parsePr(value) {
   if (!Number.isInteger(record.number) || typeof record.title !== "string" || !["OPEN", "CLOSED", "MERGED"].includes(record.state) || typeof record.url !== "string" || typeof record.isDraft !== "boolean" || !author || typeof author !== "object" || typeof author.login !== "string" && typeof author.name !== "string") {
     throw new Error("Respuesta de PR incompleta");
   }
+  const baseRefName = typeof record.baseRefName === "string" && record.baseRefName.trim() ? record.baseRefName.trim() : void 0;
   return {
     number: record.number,
     title: record.title,
     state: record.state,
     url: record.url,
     isDraft: record.isDraft,
-    author: { login: typeof author.login === "string" ? author.login : "", name: typeof author.name === "string" ? author.name : "" }
+    author: { login: typeof author.login === "string" ? author.login : "", name: typeof author.name === "string" ? author.name : "" },
+    additions: nonNegativeInt(record.additions),
+    deletions: nonNegativeInt(record.deletions),
+    changedFiles: nonNegativeInt(record.changedFiles),
+    labels: parseLabels(record.labels),
+    ...baseRefName ? { baseRefName } : {}
   };
 }
 var PrResolver = class {
@@ -190,7 +211,7 @@ var PrResolver = class {
   ssh;
   async list(origin, branch, signal) {
     const repo = repoArgument(parseGitUrl(origin));
-    const output = await this.run("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--limit", "100", "--json", fields], { signal });
+    const output = await this.run("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--limit", "100", "--json", prFields], { signal });
     const parsed = JSON.parse(output);
     if (!Array.isArray(parsed)) throw new Error("Respuesta de lista de PR inv\xE1lida");
     const prs = parsed.map(parsePr);
@@ -201,7 +222,7 @@ var PrResolver = class {
     if (worktree.hostId === "local") {
       let output2;
       try {
-        output2 = await this.run("gh", ["pr", "view", "--json", fields], { cwd: worktree.path, signal });
+        output2 = await this.run("gh", ["pr", "view", "--json", prFields], { cwd: worktree.path, signal });
       } catch (error) {
         if (signal.aborted) throw error;
         const origin = await this.run("git", ["-C", worktree.path, "config", "--get", "remote.origin.url"], { signal });
@@ -215,7 +236,7 @@ var PrResolver = class {
     if (worktree.linkedPrUrl) {
       let output2;
       try {
-        output2 = await this.run("gh", ["pr", "view", worktree.linkedPrUrl, "--json", fields], { signal });
+        output2 = await this.run("gh", ["pr", "view", worktree.linkedPrUrl, "--json", prFields], { signal });
       } catch (error) {
         if (signal.aborted) throw error;
         if (!worktree.remoteUrl) throw error;
@@ -370,23 +391,36 @@ async function readWorktree(orca, run2 = run, signal = new AbortController().sig
 }
 
 // src/worker.ts
+function toPanelState(result, worktree) {
+  return result.kind === "found" ? { status: "found", worktree, pr: result.pr } : { status: "empty", worktree };
+}
 var Controller = class {
-  constructor(read, resolve, update, log) {
+  constructor(read, resolve, update, log, onState) {
     this.read = read;
     this.resolve = resolve;
     this.update = update;
     this.log = log;
+    this.onState = onState;
   }
   read;
   resolve;
   update;
   log;
+  onState;
   cache = new Cache();
   seq = 0;
   abort;
   updates = Promise.resolve();
   activeKey;
   initialized = false;
+  state = { status: "loading" };
+  getState() {
+    return this.state;
+  }
+  setState(state) {
+    this.state = state;
+    this.onState?.(state);
+  }
   publish(seq, display) {
     this.updates = this.updates.then(async () => {
       if (seq === this.seq) await this.update(display);
@@ -402,11 +436,13 @@ var Controller = class {
       this.initialized = true;
       await this.publish(seq, HIDDEN);
     }
+    let worktree = null;
     try {
-      const worktree = await this.read(signal);
+      worktree = await this.read(signal);
       if (seq !== this.seq) return;
       if (!worktree) {
         this.activeKey = void 0;
+        this.setState({ status: "empty", worktree: null });
         await this.publish(seq, HIDDEN);
         return;
       }
@@ -417,22 +453,29 @@ var Controller = class {
       if (cached) {
         const display2 = formatResult(cached.value, worktree);
         this.activeKey = display2.visible ? key : void 0;
+        this.setState(toPanelState(cached.value, worktree));
         await this.publish(seq, display2);
         if (!cached.isStale || seq !== this.seq) return;
-      } else if (changedWorktree && this.activeKey !== void 0) {
-        this.activeKey = void 0;
-        await this.publish(seq, HIDDEN);
+      } else if (changedWorktree) {
+        this.setState({ status: "loading", worktree });
+        if (this.activeKey !== void 0) {
+          this.activeKey = void 0;
+          await this.publish(seq, HIDDEN);
+        }
       }
       const result = await this.resolve(worktree, signal);
       if (seq !== this.seq) return;
       this.cache.set(key, result);
       const display = formatResult(result, worktree);
       this.activeKey = display.visible ? key : void 0;
+      this.setState(toPanelState(result, worktree));
       await this.publish(seq, display);
     } catch (error) {
       if (seq !== this.seq || signal.aborted) return;
-      this.log(`PR lookup: ${error instanceof Error ? error.message : String(error)}`);
+      const message = error instanceof Error ? error.message : String(error);
+      this.log(`PR lookup: ${message}`);
       this.activeKey = void 0;
+      this.setState({ status: "error", worktree, message });
       await this.publish(seq, formatError(error));
     }
   }
@@ -450,8 +493,16 @@ function activate(orca) {
     async (display) => {
       await orca.host.call("statusBar.update", { id: "pr-author-status", ...display });
     },
-    (message) => orca.log(message)
+    (message) => orca.log(message),
+    (state) => {
+      orca.panels.post("pr.updated", state);
+    }
   );
+  const getHandler = orca.panels.handle("pr.get", () => controller.getState());
+  const refreshHandler = orca.panels.handle("pr.refresh", async () => {
+    await controller.refresh(true);
+    return controller.getState();
+  });
   const command = orca.commands.register("pr-author.refresh", () => {
     void controller.refresh(true);
   });
@@ -467,6 +518,8 @@ function activate(orca) {
     clearInterval(timer);
     subscription.dispose();
     command.dispose();
+    getHandler.dispose();
+    refreshHandler.dispose();
   };
 }
 function deactivate() {

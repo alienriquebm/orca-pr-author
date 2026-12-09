@@ -22,6 +22,14 @@
     ],
     "statusBarItems": [
       { "id": "pr-author-status", "text": "", "command": "pr-author.refresh" }
+    ],
+    "panels": [
+      {
+        "id": "pr-details",
+        "title": "PR Details",
+        "icon": "branch",
+        "entry": "panel/index.html"
+      }
     ]
   }
 }

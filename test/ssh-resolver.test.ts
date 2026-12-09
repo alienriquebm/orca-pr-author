@@ -7,7 +7,18 @@ import { PrResolver } from '../src/pr-resolver'
 
 const read = vi.mocked(readFile)
 const worktree: Worktree = { id: 'remote', path: "/home/user/repo's tree", hostId: 'ssh:target', branch: 'feature' }
-const pr = { number: 2, title: 'Remote', state: 'OPEN', url: 'https://github.com/a/b/pull/2', isDraft: false, author: { login: 'bob', name: 'Bob' } }
+const pr = {
+  number: 2,
+  title: 'Remote',
+  state: 'OPEN' as const,
+  url: 'https://github.com/a/b/pull/2',
+  isDraft: false,
+  author: { login: 'bob', name: 'Bob' },
+  additions: 15,
+  deletions: 3,
+  changedFiles: 2,
+  labels: [{ name: 'backend', color: '0052cc' }]
+}
 const signal = new AbortController().signal
 
 beforeEach(() => {

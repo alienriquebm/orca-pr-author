@@ -1,8 +1,25 @@
 import { parseGitUrl, repoArgument } from './git-url'
 import { SshResolver } from './ssh-resolver'
-import type { PrInfo, Result, Run, Worktree } from './types'
+import type { PrInfo, PrLabel, Result, Run, Worktree } from './types'
 
-const fields = 'number,title,state,url,author,isDraft'
+export const prFields = 'number,title,state,url,author,isDraft,additions,deletions,changedFiles,labels,baseRefName'
+
+function parseLabels(value: unknown): PrLabel[] {
+  if (!Array.isArray(value)) return []
+  return value.flatMap((entry: unknown): PrLabel[] => {
+    if (!entry || typeof entry !== 'object' || Array.isArray(entry)) return []
+    const rec = Object.fromEntries(Object.entries(entry))
+    if (typeof rec.name !== 'string' || !rec.name.trim()) return []
+    const rawColor = typeof rec.color === 'string' ? rec.color.replace(/^#/, '').trim() : ''
+    const color = /^[0-9a-fA-F]{6}$/.test(rawColor) ? rawColor.toLowerCase() : ''
+    const description = typeof rec.description === 'string' && rec.description.trim() ? rec.description.trim() : undefined
+    return [{ name: rec.name.trim(), color, ...(description ? { description } : {}) }]
+  })
+}
+
+function nonNegativeInt(value: unknown): number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 ? value : 0
+}
 
 function parsePr(value: unknown): PrInfo {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Respuesta de PR inválida')
@@ -14,10 +31,21 @@ function parsePr(value: unknown): PrInfo {
       (typeof author.login !== 'string' && typeof author.name !== 'string')) {
     throw new Error('Respuesta de PR incompleta')
   }
+  const baseRefName = typeof record.baseRefName === 'string' && record.baseRefName.trim()
+    ? record.baseRefName.trim()
+    : undefined
   return {
-    number: record.number, title: record.title, state: record.state, url: record.url,
+    number: record.number,
+    title: record.title,
+    state: record.state,
+    url: record.url,
     isDraft: record.isDraft,
-    author: { login: typeof author.login === 'string' ? author.login : '', name: typeof author.name === 'string' ? author.name : '' }
+    author: { login: typeof author.login === 'string' ? author.login : '', name: typeof author.name === 'string' ? author.name : '' },
+    additions: nonNegativeInt(record.additions),
+    deletions: nonNegativeInt(record.deletions),
+    changedFiles: nonNegativeInt(record.changedFiles),
+    labels: parseLabels(record.labels),
+    ...(baseRefName ? { baseRefName } : {})
   }
 }
 
@@ -27,7 +55,7 @@ export class PrResolver {
 
   private async list(origin: string, branch: string, signal: AbortSignal): Promise<Result> {
     const repo = repoArgument(parseGitUrl(origin))
-    const output = await this.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--limit', '100', '--json', fields], { signal })
+    const output = await this.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--limit', '100', '--json', prFields], { signal })
     const parsed: unknown = JSON.parse(output)
     if (!Array.isArray(parsed)) throw new Error('Respuesta de lista de PR inválida')
     const prs = parsed.map(parsePr)
@@ -39,7 +67,7 @@ export class PrResolver {
     if (worktree.hostId === 'local') {
       let output: string
       try {
-        output = await this.run('gh', ['pr', 'view', '--json', fields], { cwd: worktree.path, signal })
+        output = await this.run('gh', ['pr', 'view', '--json', prFields], { cwd: worktree.path, signal })
       } catch (error) {
         if (signal.aborted) throw error
         const origin = await this.run('git', ['-C', worktree.path, 'config', '--get', 'remote.origin.url'], { signal })
@@ -53,7 +81,7 @@ export class PrResolver {
     if (worktree.linkedPrUrl) {
       let output: string | undefined
       try {
-        output = await this.run('gh', ['pr', 'view', worktree.linkedPrUrl, '--json', fields], { signal })
+        output = await this.run('gh', ['pr', 'view', worktree.linkedPrUrl, '--json', prFields], { signal })
       } catch (error) {
         if (signal.aborted) throw error
         if (!worktree.remoteUrl) throw error
