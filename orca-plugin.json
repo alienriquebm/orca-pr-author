@@ -2,8 +2,12 @@
   "manifestVersion": 2,
   "id": "pr-author",
   "name": "PR Author",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Shows the current worktree's PR author in the status bar and full PR details (branch, diff stats, labels, CI, reviews) in a sidebar panel.",
+  "cover": {
+    "path": "assets/cover.png",
+    "alt": "PR Author for Orca status bar and PR Details sidebar panel"
+  },
   "engines": {
     "orca": ">=1.4.248"
   },
