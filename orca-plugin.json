@@ -2,7 +2,7 @@
   "manifestVersion": 2,
   "id": "pr-author",
   "name": "PR Author",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "description": "Shows the current worktree's PR author in the status bar and full PR details (branch, diff stats, labels, CI, reviews) in a sidebar panel.",
   "engines": {
     "orca": ">=1.4.248"

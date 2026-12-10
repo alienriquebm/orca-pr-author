@@ -1,10 +1,8 @@
 # PR Author for Orca
 
-Shows the active worktree's Pull Request author and branch (`[Author] - [Branch]`) in Orca's status bar, and provides a **PR Details** sidebar panel with rich PR information at a glance.
+![PR Author for Orca](assets/cover.png)
 
-<p align="center">
-  <img src="assets/panel-dark.png" alt="PR Details sidebar panel" width="380" />
-</p>
+Shows the active worktree's Pull Request author and branch (`[Author] - [Branch]`) in Orca's status bar, and provides a **PR Details** sidebar panel with rich PR information at a glance.
 
 ## Features
 
