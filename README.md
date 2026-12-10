@@ -2,6 +2,10 @@
 
 Shows the active worktree's Pull Request author and branch (`[Author] - [Branch]`) in Orca's status bar, and provides a **PR Details** sidebar panel with rich PR information at a glance.
 
+<p align="center">
+  <img src="assets/panel-dark.png" alt="PR Details sidebar panel" width="380" />
+</p>
+
 ## Features
 
 - **Status bar**: Displays `[Author] - [Branch]` when a PR is found for the focused worktree, and stays hidden when there is no PR or author. Click to refresh; also updates on workspace switches and every 2 minutes.
