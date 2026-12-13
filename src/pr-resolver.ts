@@ -217,17 +217,93 @@ function parsePr(value: unknown): PrInfo {
   }
 }
 
-function parsePrSummary(value: unknown): { number: number; state: PrInfo['state'] } {
+interface PrSummary {
+  number: number
+  state: PrInfo['state']
+  title?: string
+  headRefName?: string
+}
+
+function parsePrSummary(value: unknown): PrSummary {
   const record = asRecord(value)
   if (!record || !Number.isInteger(record.number) || !['OPEN', 'CLOSED', 'MERGED'].includes(String(record.state))) {
     throw new Error('Respuesta de lista de PR inválida')
   }
-  return { number: record.number as number, state: record.state as PrInfo['state'] }
+  const title = optionalString(record.title)
+  const headRefName = optionalString(record.headRefName)
+  return {
+    number: record.number as number,
+    state: record.state as PrInfo['state'],
+    ...(title ? { title } : {}),
+    ...(headRefName ? { headRefName } : {})
+  }
+}
+
+function slugify(value: string): string {
+  return value
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+function extractTicketKeys(value: string): string[] {
+  const matches = value.toLowerCase().match(/(?<![a-z0-9])[a-z]{2,10}-\d+(?![a-z0-9])/g)
+  return matches ? [...new Set(matches)] : []
+}
+
+function matchOpenPrForBranch(prs: PrSummary[], branch: string): PrSummary | undefined {
+  const normalizedBranch = branch.trim().toLowerCase()
+  if (!normalizedBranch) return undefined
+
+  const headMatches = prs.filter(item => item.headRefName?.toLowerCase() === normalizedBranch)
+  if (headMatches.length === 1) return headMatches[0]
+
+  const branchTail = branch.includes('/') ? branch.slice(branch.indexOf('/') + 1) : branch
+  const branchSlugs = [...new Set([slugify(branchTail), slugify(branch)].filter(s => s.length >= 8 && s.includes('-')))]
+
+  if (branchSlugs.length) {
+    const exactTitleMatches = prs.filter(item => {
+      if (!item.title) return false
+      const titleSlug = slugify(item.title)
+      return branchSlugs.includes(titleSlug)
+    })
+    if (exactTitleMatches.length === 1) return exactTitleMatches[0]
+
+    const prefixTitleMatches = prs.filter(item => {
+      if (!item.title) return false
+      const titleSlug = slugify(item.title)
+      return branchSlugs.some(slug =>
+        (slug.length >= 20 && titleSlug.startsWith(slug)) ||
+        (titleSlug.length >= 20 && slug.startsWith(titleSlug))
+      )
+    })
+    if (prefixTitleMatches.length === 1) return prefixTitleMatches[0]
+  }
+
+  const branchTickets = extractTicketKeys(branch)
+  if (branchTickets.length === 1) {
+    const ticket = branchTickets[0]
+    const ticketMatches = prs.filter(item => {
+      const candidates = [
+        ...(item.headRefName ? extractTicketKeys(item.headRefName) : []),
+        ...(item.title ? extractTicketKeys(item.title) : [])
+      ]
+      return candidates.includes(ticket)
+    })
+    if (ticketMatches.length === 1) return ticketMatches[0]
+  }
+
+  return undefined
 }
 
 export class PrResolver {
   private readonly ssh: SshResolver
   constructor(private readonly run: Run) { this.ssh = new SshResolver(run) }
+
+  private async viewByNumber(repo: string, number: number, signal: AbortSignal): Promise<Result> {
+    const detail = await this.run('gh', ['pr', 'view', String(number), '--repo', repo, '--json', prFields], { signal })
+    return { kind: 'found', pr: parsePr(JSON.parse(detail)) }
+  }
 
   private async list(origin: string, branch: string, signal: AbortSignal): Promise<Result> {
     const repo = repoArgument(parseGitUrl(origin))
@@ -236,9 +312,15 @@ export class PrResolver {
     if (!Array.isArray(parsed)) throw new Error('Respuesta de lista de PR inválida')
     const prs = parsed.map(parsePrSummary)
     const selected = prs.find(item => item.state === 'OPEN') ?? prs[0]
-    if (!selected) return { kind: 'none' }
-    const detail = await this.run('gh', ['pr', 'view', String(selected.number), '--repo', repo, '--json', prFields], { signal })
-    return { kind: 'found', pr: parsePr(JSON.parse(detail)) }
+    if (selected) return this.viewByNumber(repo, selected.number, signal)
+
+    const openOutput = await this.run('gh', ['pr', 'list', '--repo', repo, '--state', 'open', '--limit', '100', '--json', 'number,state,title,headRefName'], { signal })
+    const openParsed: unknown = JSON.parse(openOutput)
+    if (!Array.isArray(openParsed)) return { kind: 'none' }
+    const openPrs = openParsed.map(parsePrSummary)
+    const fallback = matchOpenPrForBranch(openPrs, branch)
+    if (!fallback) return { kind: 'none' }
+    return this.viewByNumber(repo, fallback.number, signal)
   }
 
   async resolve(worktree: Worktree, signal: AbortSignal): Promise<Result> {

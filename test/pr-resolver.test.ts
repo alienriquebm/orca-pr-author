@@ -154,7 +154,9 @@ it('resolves a paired environment PR via remoteUrl and branch without SSH', asyn
 })
 
 it('returns none when gh pr list finds no matching PRs', async () => {
-  const run = vi.fn<Run>().mockResolvedValueOnce(JSON.stringify([]))
+  const run = vi.fn<Run>()
+    .mockResolvedValueOnce(JSON.stringify([]))
+    .mockResolvedValueOnce(JSON.stringify([]))
   const remote: Worktree = {
     id: 'remote-3',
     path: '/home/user/wt',
@@ -163,7 +165,62 @@ it('returns none when gh pr list finds no matching PRs', async () => {
     remoteUrl: 'git@github.com:a/b.git'
   }
   expect(await new PrResolver(run).resolve(remote, signal)).toEqual({ kind: 'none' })
-  expect(run).toHaveBeenCalledOnce()
+  expect(run).toHaveBeenCalledTimes(2)
+})
+
+it('matches an Orca-renamed branch against the slugified PR title', async () => {
+  const run = vi.fn<Run>()
+    .mockResolvedValueOnce(JSON.stringify([]))
+    .mockResolvedValueOnce(JSON.stringify([
+      { number: 164, state: 'OPEN', headRefName: 'fix/surveys-add-edit', title: '[de-1420] fix(surveys): insert' },
+      { number: 163, state: 'OPEN', headRefName: 'refactor/de-1566/death-drawers', title: '[DE-1566] - Refactor: Patient Details - Death Drawers' }
+    ]))
+    .mockResolvedValueOnce(JSON.stringify({ ...rawPr, number: 163 }))
+  const remote: Worktree = {
+    id: 'remote-4',
+    path: '/home/user/wt',
+    hostId: 'runtime:env-1',
+    branch: 'alienriquebm/de-1566-refactor-patient-details-death-drawers',
+    remoteUrl: 'https://github.com/digheontech/1link-ehr.git'
+  }
+  const result = await new PrResolver(run).resolve(remote, signal)
+  expect(result.kind === 'found' && result.pr.number).toBe(163)
+  expect(run.mock.calls[2][1]).toEqual(expect.arrayContaining(['pr', 'view', '163', '--repo', 'digheontech/1link-ehr']))
+})
+
+it('matches a PR case-insensitively by headRefName or uniquely by ticket key', async () => {
+  const run = vi.fn<Run>()
+    .mockResolvedValueOnce(JSON.stringify([]))
+    .mockResolvedValueOnce(JSON.stringify([
+      { number: 161, state: 'OPEN', headRefName: 'fix/DE-1365/encounter-vital-signs', title: '[DE-1365] fix: vital signs' }
+    ]))
+    .mockResolvedValueOnce(JSON.stringify({ ...rawPr, number: 161 }))
+  const remote: Worktree = {
+    id: 'remote-5',
+    path: '/home/user/wt',
+    hostId: 'runtime:env-1',
+    branch: 'alienriquebm/de-1365-vital-signs',
+    remoteUrl: 'https://github.com/digheontech/1link-ehr.git'
+  }
+  const result = await new PrResolver(run).resolve(remote, signal)
+  expect(result.kind === 'found' && result.pr.number).toBe(161)
+})
+
+it('does not guess when multiple open PRs share the same ticket key', async () => {
+  const run = vi.fn<Run>()
+    .mockResolvedValueOnce(JSON.stringify([]))
+    .mockResolvedValueOnce(JSON.stringify([
+      { number: 159, state: 'OPEN', headRefName: 'feat/de-1476/monthly-report', title: 'feat: DE-1476 monthly report' },
+      { number: 154, state: 'OPEN', headRefName: 'feat/de-1476/deadlines', title: '[DE-1476] deadlines' }
+    ]))
+  const remote: Worktree = {
+    id: 'remote-6',
+    path: '/home/user/wt',
+    hostId: 'runtime:env-1',
+    branch: 'alienriquebm/de-1476-work',
+    remoteUrl: 'https://github.com/digheontech/1link-ehr.git'
+  }
+  expect(await new PrResolver(run).resolve(remote, signal)).toEqual({ kind: 'none' })
 })
 
 it('infers CHANGES_REQUESTED from latestReviews when reviewDecision is empty or REVIEW_REQUIRED', async () => {
