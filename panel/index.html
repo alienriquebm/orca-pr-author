@@ -905,12 +905,46 @@
         } catch {}
       }
 
-      async function copyWithFeedback(text, button, defaultIcon) {
+      function execCommandCopy(text) {
+        const ta = document.createElement('textarea')
+        ta.value = text
+        ta.setAttribute('readonly', '')
+        ta.style.position = 'fixed'
+        ta.style.top = '-9999px'
+        ta.style.opacity = '0'
+        document.body.appendChild(ta)
+        ta.focus()
+        ta.select()
+        let ok = false
         try {
-          await navigator.clipboard.writeText(text)
-          button.replaceChildren(ICONS.check(13))
-          setTimeout(() => button.replaceChildren(defaultIcon()), 1400)
+          ok = document.execCommand('copy')
         } catch {}
+        ta.remove()
+        return ok
+      }
+
+      async function copyText(text) {
+        if (!text) return false
+        try {
+          if (navigator.clipboard?.writeText) {
+            await navigator.clipboard.writeText(text)
+            return true
+          }
+        } catch {}
+        try {
+          if (window.orca?.plugin?.request) {
+            const res = await window.orca.plugin.request('pr.copy', { text })
+            if (res?.ok) return true
+          }
+        } catch {}
+        return execCommandCopy(text)
+      }
+
+      async function copyWithFeedback(text, button, defaultIcon) {
+        const copied = await copyText(text)
+        if (!copied) return
+        button.replaceChildren(ICONS.check(13))
+        setTimeout(() => button.replaceChildren(defaultIcon()), 1400)
       }
 
       function el(tag, className, text) {

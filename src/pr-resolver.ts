@@ -217,18 +217,28 @@ function parsePr(value: unknown): PrInfo {
   }
 }
 
+function parsePrSummary(value: unknown): { number: number; state: PrInfo['state'] } {
+  const record = asRecord(value)
+  if (!record || !Number.isInteger(record.number) || !['OPEN', 'CLOSED', 'MERGED'].includes(String(record.state))) {
+    throw new Error('Respuesta de lista de PR inválida')
+  }
+  return { number: record.number as number, state: record.state as PrInfo['state'] }
+}
+
 export class PrResolver {
   private readonly ssh: SshResolver
   constructor(private readonly run: Run) { this.ssh = new SshResolver(run) }
 
   private async list(origin: string, branch: string, signal: AbortSignal): Promise<Result> {
     const repo = repoArgument(parseGitUrl(origin))
-    const output = await this.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--limit', '100', '--json', prFields], { signal })
+    const output = await this.run('gh', ['pr', 'list', '--repo', repo, '--head', branch, '--state', 'all', '--limit', '100', '--json', 'number,state'], { signal })
     const parsed: unknown = JSON.parse(output)
     if (!Array.isArray(parsed)) throw new Error('Respuesta de lista de PR inválida')
-    const prs = parsed.map(parsePr)
-    const pr = prs.find(item => item.state === 'OPEN') ?? prs[0]
-    return pr ? { kind: 'found', pr } : { kind: 'none' }
+    const prs = parsed.map(parsePrSummary)
+    const selected = prs.find(item => item.state === 'OPEN') ?? prs[0]
+    if (!selected) return { kind: 'none' }
+    const detail = await this.run('gh', ['pr', 'view', String(selected.number), '--repo', repo, '--json', prFields], { signal })
+    return { kind: 'found', pr: parsePr(JSON.parse(detail)) }
   }
 
   async resolve(worktree: Worktree, signal: AbortSignal): Promise<Result> {

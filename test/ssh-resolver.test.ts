@@ -45,9 +45,10 @@ it('resolves a remote PR using one noninteractive SSH command with a safely quot
 
 it('falls back to local gh after the remote reports origin', async () => {
   const run = vi.fn<Run>().mockResolvedValueOnce('ORIGIN_URL:git@github.com:a/b.git\n')
-    .mockResolvedValueOnce(JSON.stringify([pr]))
+    .mockResolvedValueOnce(JSON.stringify([{ number: pr.number, state: pr.state }]))
+    .mockResolvedValueOnce(JSON.stringify(pr))
   expect(await new PrResolver(run).resolve(worktree, signal)).toEqual({ kind: 'found', pr })
-  expect(run.mock.calls.map(call => call[0])).toEqual(['ssh', 'gh'])
+  expect(run.mock.calls.map(call => call[0])).toEqual(['ssh', 'gh', 'gh'])
 })
 
 it('does not guess a destination for an unmapped paired server', async () => {

@@ -15,20 +15,22 @@ var Cache = class {
 };
 
 // src/exec-utils.ts
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { homedir } from "node:os";
 import { delimiter, join } from "node:path";
-var run = (file, args, options) => new Promise((resolve, reject) => {
-  const path = [
+function extendedPath() {
+  return [
     process.env.PATH ?? "",
     "/opt/homebrew/bin",
     "/usr/local/bin",
     join(homedir(), ".local/bin"),
     join(homedir(), ".nix-profile/bin")
   ].join(delimiter);
+}
+var run = (file, args, options) => new Promise((resolve, reject) => {
   execFile(file, args, {
     ...options,
-    env: { ...process.env, PATH: path, GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0" },
+    env: { ...process.env, PATH: extendedPath(), GH_PROMPT_DISABLED: "1", GIT_TERMINAL_PROMPT: "0" },
     timeout: 8e3,
     maxBuffer: 10 * 1024 * 1024,
     encoding: "utf8"
@@ -40,6 +42,64 @@ var run = (file, args, options) => new Promise((resolve, reject) => {
     }
   });
 });
+function spawnWithInput(command, args, input) {
+  return new Promise((resolve, reject) => {
+    const child = spawn(command, args, {
+      env: { ...process.env, PATH: extendedPath() },
+      stdio: ["pipe", "ignore", "pipe"]
+    });
+    let stderr = "";
+    let settled = false;
+    const finish = (error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (error) reject(error);
+      else resolve();
+    };
+    const timer = setTimeout(() => {
+      child.kill();
+      finish(new Error(`${command}: timed out`));
+    }, 3e3);
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", (error) => finish(new Error(`${command}: ${error.message}`, { cause: error })));
+    child.on("close", (code) => {
+      if (code === 0) finish();
+      else finish(new Error(`${command}: ${stderr.trim() || `exited with code ${String(code)}`}`));
+    });
+    child.stdin.on("error", () => {
+    });
+    child.stdin.end(input);
+  });
+}
+async function copyToClipboard(text) {
+  if (process.platform === "darwin") {
+    await spawnWithInput("pbcopy", [], text);
+    return;
+  }
+  if (process.platform === "win32") {
+    await spawnWithInput("clip", [], text);
+    return;
+  }
+  const candidates = [
+    ["wl-copy", []],
+    ["xclip", ["-selection", "clipboard"]],
+    ["xsel", ["--clipboard", "--input"]]
+  ];
+  let lastError;
+  for (const [command, args] of candidates) {
+    try {
+      await spawnWithInput(command, args, text);
+      return;
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError instanceof Error ? lastError : new Error("No clipboard utility available");
+}
 function shellQuotePosix(value) {
   return `'${value.replace(/'/g, "'\\''")}'`;
 }
@@ -362,6 +422,13 @@ function parsePr(value) {
     assignees: parsePeople(record.assignees)
   };
 }
+function parsePrSummary(value) {
+  const record = asRecord(value);
+  if (!record || !Number.isInteger(record.number) || !["OPEN", "CLOSED", "MERGED"].includes(String(record.state))) {
+    throw new Error("Respuesta de lista de PR inv\xE1lida");
+  }
+  return { number: record.number, state: record.state };
+}
 var PrResolver = class {
   constructor(run2) {
     this.run = run2;
@@ -371,12 +438,14 @@ var PrResolver = class {
   ssh;
   async list(origin, branch, signal) {
     const repo = repoArgument(parseGitUrl(origin));
-    const output = await this.run("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--limit", "100", "--json", prFields], { signal });
+    const output = await this.run("gh", ["pr", "list", "--repo", repo, "--head", branch, "--state", "all", "--limit", "100", "--json", "number,state"], { signal });
     const parsed = JSON.parse(output);
     if (!Array.isArray(parsed)) throw new Error("Respuesta de lista de PR inv\xE1lida");
-    const prs = parsed.map(parsePr);
-    const pr = prs.find((item) => item.state === "OPEN") ?? prs[0];
-    return pr ? { kind: "found", pr } : { kind: "none" };
+    const prs = parsed.map(parsePrSummary);
+    const selected = prs.find((item) => item.state === "OPEN") ?? prs[0];
+    if (!selected) return { kind: "none" };
+    const detail = await this.run("gh", ["pr", "view", String(selected.number), "--repo", repo, "--json", prFields], { signal });
+    return { kind: "found", pr: parsePr(JSON.parse(detail)) };
   }
   async resolve(worktree, signal) {
     if (worktree.hostId === "local") {
@@ -663,6 +732,17 @@ function activate(orca) {
     await controller.refresh(true);
     return controller.getState();
   });
+  const copyHandler = orca.panels.handle("pr.copy", async (input) => {
+    const text = typeof input?.text === "string" ? input.text : "";
+    if (!text) return { ok: false };
+    try {
+      await copyToClipboard(text);
+      return { ok: true };
+    } catch (error) {
+      orca.log(`Clipboard: ${error instanceof Error ? error.message : String(error)}`);
+      return { ok: false };
+    }
+  });
   const command = orca.commands.register("pr-author.refresh", () => {
     void controller.refresh(true);
   });
@@ -680,6 +760,7 @@ function activate(orca) {
     command.dispose();
     getHandler.dispose();
     refreshHandler.dispose();
+    copyHandler.dispose();
   };
 }
 function deactivate() {

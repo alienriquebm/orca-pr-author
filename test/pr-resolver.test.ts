@@ -96,9 +96,12 @@ it('resolves a local PR directly', async () => {
 it('falls back to origin and prefers open PRs', async () => {
   const run = vi.fn<Run>().mockRejectedValueOnce(new Error('no upstream'))
     .mockResolvedValueOnce('git@github.com:a/b.git\n')
-    .mockResolvedValueOnce(JSON.stringify([{ ...rawPr, state: 'CLOSED' }, rawPr]))
+    .mockResolvedValueOnce(JSON.stringify([{ number: 99, state: 'CLOSED' }, { number: 1, state: 'OPEN' }]))
+    .mockResolvedValueOnce(JSON.stringify(rawPr))
   expect(await new PrResolver(run).resolve(worktree, signal)).toEqual({ kind: 'found', pr })
   expect(run.mock.calls[2][1]).toContain('a/b')
+  expect(run.mock.calls[2][1]).toContain('number,state')
+  expect(run.mock.calls[3][1]).toEqual(expect.arrayContaining(['pr', 'view', '1', '--repo', 'a/b']))
 })
 
 it('surfaces errors rather than treating failed queries as no PR', async () => {
@@ -131,7 +134,9 @@ it('resolves a paired environment PR via linkedPrUrl without SSH', async () => {
 })
 
 it('resolves a paired environment PR via remoteUrl and branch without SSH', async () => {
-  const run = vi.fn<Run>().mockResolvedValue(JSON.stringify([rawPr]))
+  const run = vi.fn<Run>()
+    .mockResolvedValueOnce(JSON.stringify([{ number: 1, state: 'OPEN' }]))
+    .mockResolvedValueOnce(JSON.stringify(rawPr))
   const remote: Worktree = {
     id: 'remote-2',
     path: '/home/user/wt',
@@ -140,10 +145,25 @@ it('resolves a paired environment PR via remoteUrl and branch without SSH', asyn
     remoteUrl: 'git@github.com:a/b.git'
   }
   expect(await new PrResolver(run).resolve(remote, signal)).toEqual({ kind: 'found', pr })
-  expect(run).toHaveBeenCalledOnce()
+  expect(run).toHaveBeenCalledTimes(2)
   expect(run.mock.calls[0][0]).toBe('gh')
   expect(run.mock.calls[0][1]).toContain('a/b')
   expect(run.mock.calls[0][1]).toContain('feature')
+  expect(run.mock.calls[0][1]).toContain('number,state')
+  expect(run.mock.calls[1][1]).toEqual(expect.arrayContaining(['pr', 'view', '1', '--repo', 'a/b']))
+})
+
+it('returns none when gh pr list finds no matching PRs', async () => {
+  const run = vi.fn<Run>().mockResolvedValueOnce(JSON.stringify([]))
+  const remote: Worktree = {
+    id: 'remote-3',
+    path: '/home/user/wt',
+    hostId: 'runtime:env-1',
+    branch: 'no-pr-branch',
+    remoteUrl: 'git@github.com:a/b.git'
+  }
+  expect(await new PrResolver(run).resolve(remote, signal)).toEqual({ kind: 'none' })
+  expect(run).toHaveBeenCalledOnce()
 })
 
 it('infers CHANGES_REQUESTED from latestReviews when reviewDecision is empty or REVIEW_REQUIRED', async () => {

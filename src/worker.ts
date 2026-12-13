@@ -1,7 +1,7 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import './protocol'
 import { Cache, cacheKey } from './cache'
-import { run } from './exec-utils'
+import { copyToClipboard, run } from './exec-utils'
 import { formatError, formatResult, HIDDEN } from './format'
 import type { Display } from './format'
 import { PrResolver } from './pr-resolver'
@@ -122,6 +122,17 @@ export default function activate(orca: OrcaWorkerApi): void {
     await controller.refresh(true)
     return controller.getState()
   })
+  const copyHandler = orca.panels.handle('pr.copy', async input => {
+    const text = typeof input?.text === 'string' ? input.text : ''
+    if (!text) return { ok: false }
+    try {
+      await copyToClipboard(text)
+      return { ok: true }
+    } catch (error) {
+      orca.log(`Clipboard: ${error instanceof Error ? error.message : String(error)}`)
+      return { ok: false }
+    }
+  })
   const command = orca.commands.register('pr-author.refresh', () => { void controller.refresh(true) })
   const subscription = orca.events.on('workspace.changed', () => { void controller.refresh() })
   const timer = setInterval(() => { void controller.refresh() }, 120_000)
@@ -133,6 +144,7 @@ export default function activate(orca: OrcaWorkerApi): void {
     command.dispose()
     getHandler.dispose()
     refreshHandler.dispose()
+    copyHandler.dispose()
   }
 }
 
