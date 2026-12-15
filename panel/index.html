@@ -1525,9 +1525,13 @@
         }
       }
 
+      const AUTO_REFRESH_COOLDOWN_MS = 1000
+      let lastRefreshAt = 0
+
       async function triggerRefresh() {
         if (busy) return
         busy = true
+        lastRefreshAt = Date.now()
         refreshBtn.disabled = true
         refreshBtn.classList.add('spinning')
         try {
@@ -1537,8 +1541,63 @@
           render({ status: 'error', worktree: null, message: error?.message || String(error) })
         } finally {
           busy = false
+          lastRefreshAt = Date.now()
           refreshBtn.disabled = false
           refreshBtn.classList.remove('spinning')
+        }
+      }
+
+      function autoRefresh() {
+        if (busy) return
+        if (Date.now() - lastRefreshAt < AUTO_REFRESH_COOLDOWN_MS) return
+        void triggerRefresh()
+      }
+
+      function isPanelVisible() {
+        if (document.hidden) return false
+        const rect = document.documentElement.getBoundingClientRect()
+        return rect.width > 0 && rect.height > 0
+      }
+
+      function setupVisibilityAutoRefresh() {
+        let wasHidden = !isPanelVisible()
+
+        const handleVisibility = (visible) => {
+          if (!visible) {
+            wasHidden = true
+            return
+          }
+          if (wasHidden && isPanelVisible()) {
+            wasHidden = false
+            autoRefresh()
+          }
+        }
+
+        document.addEventListener('visibilitychange', () => {
+          handleVisibility(!document.hidden)
+        })
+
+        window.addEventListener('pageshow', (event) => {
+          if (event.persisted) autoRefresh()
+        })
+
+        if (typeof ResizeObserver !== 'undefined') {
+          const ro = new ResizeObserver((entries) => {
+            const entry = entries[entries.length - 1]
+            if (!entry) return
+            const { width, height } = entry.contentRect
+            handleVisibility(width > 0 && height > 0)
+          })
+          ro.observe(document.documentElement)
+        }
+
+        if (typeof IntersectionObserver !== 'undefined') {
+          const io = new IntersectionObserver((entries) => {
+            const entry = entries[entries.length - 1]
+            if (!entry) return
+            handleVisibility(entry.isIntersecting)
+          })
+          io.observe(document.documentElement)
         }
       }
 
@@ -1554,6 +1613,10 @@
           render(state)
         } catch (error) {
           render({ status: 'error', worktree: null, message: error?.message || String(error) })
+        }
+        setupVisibilityAutoRefresh()
+        if (isPanelVisible()) {
+          autoRefresh()
         }
       }
 
